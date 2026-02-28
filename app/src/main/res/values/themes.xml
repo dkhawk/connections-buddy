@@ -1,0 +1,4 @@
+<resources>
+
+    <style name="Theme.ConnectionsBuddy" parent="Theme.MaterialComponents.Light" />
+</resources>
