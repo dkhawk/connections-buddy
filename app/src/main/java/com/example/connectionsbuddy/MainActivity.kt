@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
                 val initialGameState by gameStateStore.data.collectAsState(initial = null)
                 
                 var currentImageUri by remember { mutableStateOf(imageUri) }
+                var croppedImageUri by remember { mutableStateOf<Uri?>(null) }
                 var showCalibration by remember { mutableStateOf(currentImageUri != null) }
                 var extractedWords by remember { mutableStateOf<List<String>?>(null) }
                 var isExtracting by remember { mutableStateOf(false) }
@@ -195,6 +196,7 @@ class MainActivity : ComponentActivity() {
                                         onResult = { uri ->
                                             if (uri != null) {
                                                 currentImageUri = uri
+                                                croppedImageUri = null
                                                 extractedWords = null
                                                 navController.navigate("calibrate")
                                             }
@@ -231,7 +233,11 @@ class MainActivity : ComponentActivity() {
                             } else if (extractedWords != null) {
                                 navController.navigate("review_ocr/${Uri.encode(extractedWords!!.joinToString("___"))}")
                             } else {
-                                // Should not reach here if currentImageUri is not null and not extracting
+                                // If currentImageUri is not null and we aren't extracting/viewing, we likely
+                                // just received a shared Intent. Redirect to calibrate.
+                                LaunchedEffect(currentImageUri) {
+                                    navController.navigate("calibrate")
+                                }
                                 Text("Loading...", modifier = Modifier.padding(innerPadding))
                             }
                         }
@@ -253,7 +259,7 @@ class MainActivity : ComponentActivity() {
                                             isExtracting = true
                                             val extractor = OcrExtractor(context)
                                             val croppedUri = extractor.cropAndSaveImage(uri, newData) ?: uri
-                                            currentImageUri = croppedUri // Overwrite global uri so UI uses cropped version
+                                            croppedImageUri = croppedUri // Save cropped version separately
                                             
                                             val result = if (newData.ocrMode == "GEMINI") {
                                                 extractor.extractWordsGemini(croppedUri, newData.geminiApiKey)
@@ -273,6 +279,7 @@ class MainActivity : ComponentActivity() {
                                     onCancel = {
                                         // Clear image and go back to home
                                         currentImageUri = null
+                                        croppedImageUri = null
                                         navController.popBackStack("home", inclusive = false)
                                     }
                                 )
@@ -290,7 +297,7 @@ class MainActivity : ComponentActivity() {
                             val wordsList = if (wordsArg != null) Uri.decode(wordsArg).split("___") else emptyList()
                             OcrReviewScreen(
                                 words = wordsList,
-                                imageUri = currentImageUri,
+                                imageUri = croppedImageUri ?: currentImageUri,
                                 initialCalibrationData = initialData,
                                 isExtracting = isExtracting,
                                 onRetryWithGemini = { updatedImageUri, updatedCalibrationData ->
@@ -329,7 +336,8 @@ class MainActivity : ComponentActivity() {
                         ) { backStackEntry ->
                             val wordsArg = backStackEntry.arguments?.getString("words")
                             val wordsList = if (wordsArg != null) Uri.decode(wordsArg).split("___") else emptyList()
-                            currentImageUri?.let { uri ->
+                            val displayUri = croppedImageUri ?: currentImageUri
+                            displayUri?.let { uri ->
                                 ManualEditScreen(
                                     imageUri = uri,
                                     initialWords = wordsList,

@@ -13,3 +13,12 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# JVM error logs
+hs_err_pid*
+replay_pid*
+*.log
+
+# Kotlin compiler
+.kotlin/
+.kotlin-js-store/

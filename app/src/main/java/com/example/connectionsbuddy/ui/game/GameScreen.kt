@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +43,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,6 +51,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -141,6 +147,12 @@ fun GameScreen(extractedWords: List<String>) {
     // State for modal editing
     var editingWordId by remember { mutableStateOf<Int?>(null) }
     var editWordText by remember { mutableStateOf("") }
+    
+    // Dragging state for rows
+    var draggingRowIndex by remember { mutableStateOf<Int?>(null) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var measuredRowHeight by remember { mutableFloatStateOf(0f) }
+    val rowColors = listOf(WordColor.PURPLE, WordColor.BLUE, WordColor.GREEN, WordColor.YELLOW)
 
     // Derived state for the padded/sorted list to respect color rows
     val sortedWords by remember(words) {
@@ -152,29 +164,37 @@ fun GameScreen(extractedWords: List<String>) {
             // Purple: indices 0-3
             val purples = unassignedWords.filter { it.color == WordColor.PURPLE }.sortedBy { it.id }
             purples.forEachIndexed { i, word -> 
-                if (i < 4) result[i] = word
-                unassignedWords.remove(word)
+                if (i < 4) {
+                    result[i] = word
+                    unassignedWords.remove(word)
+                }
             }
 
             // Blue: indices 4-7
             val blues = unassignedWords.filter { it.color == WordColor.BLUE }.sortedBy { it.id }
             blues.forEachIndexed { i, word -> 
-                if (i < 4) result[4 + i] = word
-                unassignedWords.remove(word)
+                if (i < 4) {
+                    result[4 + i] = word
+                    unassignedWords.remove(word)
+                }
             }
 
             // Green: indices 8-11
             val greens = unassignedWords.filter { it.color == WordColor.GREEN }.sortedBy { it.id }
             greens.forEachIndexed { i, word -> 
-                if (i < 4) result[8 + i] = word
-                unassignedWords.remove(word)
+                if (i < 4) {
+                    result[8 + i] = word
+                    unassignedWords.remove(word)
+                }
             }
 
             // Yellow: indices 12-15
             val yellows = unassignedWords.filter { it.color == WordColor.YELLOW }.sortedBy { it.id }
             yellows.forEachIndexed { i, word -> 
-                if (i < 4) result[12 + i] = word
-                unassignedWords.remove(word)
+                if (i < 4) {
+                    result[12 + i] = word
+                    unassignedWords.remove(word)
+                }
             }
 
             // 2. Sort remaining (uncolored) words by ID and fill empty slots
@@ -269,41 +289,149 @@ fun GameScreen(extractedWords: List<String>) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
 
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(sortedWords, key = { it.id }) { word ->
-                    WordCard(
-                        word = word,
+                val rowColors = listOf(WordColor.PURPLE, WordColor.BLUE, WordColor.GREEN, WordColor.YELLOW)
+                
+                rowColors.forEachIndexed { rowIndex, rowColor ->
+                    Row(
                         modifier = Modifier
-                            .animateItem()
-                            .combinedClickable(
-                                onClick = {
-                                    val newColor = if (word.color == activeColor) {
-                                        WordColor.NONE
-                                    } else {
-                                        activeColor
-                                    }
-                                    val wordIndex = words.indexOfFirst { it.id == word.id }
-                                    if (wordIndex != -1) {
-                                        words[wordIndex] = word.copy(color = newColor)
-                                    }
-                                },
-                                onDoubleClick = {
-                                    editWordText = word.text
-                                    editingWordId = word.id
-                                },
-                                onLongClick = {
-                                    val intent = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).apply {
-                                        putExtra(android.app.SearchManager.QUERY, word.text)
-                                    }
-                                    context.startActivity(intent)
+                            .fillMaxWidth()
+                            .onGloballyPositioned { coords ->
+                                if (rowIndex == 0) {
+                                    measuredRowHeight = coords.size.height.toFloat()
                                 }
+                            }
+                            .graphicsLayer {
+                                if (draggingRowIndex == rowIndex) {
+                                    translationY = dragOffsetY
+                                }
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Drag Handle
+                        Icon(
+                            imageVector = Icons.Default.DragHandle,
+                            contentDescription = "Move Row",
+                            modifier = Modifier
+                                .size(32.dp)
+                                .padding(4.dp)
+                                .pointerInput(Unit) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = { offset ->
+                                            draggingRowIndex = rowIndex
+                                            dragOffsetY = 0f
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            dragOffsetY += dragAmount.y
+                                            
+                                            // Optional: visual feedback would go here
+                                        },
+                                        onDragEnd = {
+                                            val draggedIndex = draggingRowIndex ?: return@detectDragGesturesAfterLongPress
+                                            val rowHeight = if (measuredRowHeight > 0) measuredRowHeight else 250f
+                                            val offsetRows = kotlin.math.round(dragOffsetY / rowHeight).toInt()
+                                            val targetIndex = (draggedIndex + offsetRows).coerceIn(0, 3)
+                                            
+                                            if (targetIndex != draggedIndex) {
+                                                // Perform the swap/move logic
+                                                // Get the colors in their current order
+                                                val currentColors = rowColors.toMutableList()
+                                                
+                                                // We want to move the WORDS from color at draggedIndex to color at targetIndex
+                                                // This is equivalent to saying words with color A now get color B
+                                                // and neighbors shift.
+                                                
+                                                val fromColor = rowColors[draggedIndex]
+                                                val toColor = rowColors[targetIndex]
+                                                
+                                                // Create a mapping of old colors to new colors based on the move
+                                                val colorIndices = (0..3).toMutableList()
+                                                val movedIndex = colorIndices.removeAt(draggedIndex)
+                                                colorIndices.add(targetIndex, movedIndex)
+                                                
+                                                // mapping[ColorAtPositionI] = ColorAtPositionI_AfterMove
+                                                // No, it's simpler:
+                                                // Words at color rowColors[i] should now be color rowColors[colorIndices[i]]? No.
+                                                
+                                                val newWords = words.map { word ->
+                                                    val colorIdx = rowColors.indexOf(word.color)
+                                                    if (colorIdx != -1) {
+                                                        val newPos = colorIndices.indexOf(colorIdx)
+                                                        word.copy(color = rowColors[newPos])
+                                                    } else {
+                                                        word
+                                                    }
+                                                }
+                                                
+                                                words.clear()
+                                                words.addAll(newWords)
+                                            }
+                                            
+                                            draggingRowIndex = null
+                                            dragOffsetY = 0f
+                                        },
+                                        onDragCancel = {
+                                            draggingRowIndex = null
+                                            dragOffsetY = 0f
+                                        }
+                                    )
+                                },
+                            tint = if (draggingRowIndex == rowIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                        )
+
+                        // 4 Words for this row
+                        val rowWords = sortedWords.chunked(4).getOrNull(rowIndex) ?: emptyList()
+                        rowWords.forEach { word ->
+                            WordCard(
+                                word = word,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .combinedClickable(
+                                        onClick = {
+                                            val newColor = if (word.color == activeColor) {
+                                                WordColor.NONE
+                                            } else {
+                                                activeColor
+                                            }
+                                            val wordIndex = words.indexOfFirst { it.id == word.id }
+                                            if (wordIndex != -1) {
+                                                words[wordIndex] = word.copy(color = newColor)
+                                            }
+                                        },
+                                        onDoubleClick = {
+                                            editWordText = word.text
+                                            editingWordId = word.id
+                                        },
+                                        onLongClick = {
+                                            val intent = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).apply {
+                                                putExtra(android.app.SearchManager.QUERY, word.text)
+                                            }
+                                            context.startActivity(intent)
+                                        }
+                                    )
                             )
-                    )
+                        }
+                    }
+                }
+                
+                // Unassigned words grid (if any)
+                val unassignedWords = sortedWords.drop(16)
+                if (unassignedWords.isNotEmpty()) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(4),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(unassignedWords) { word ->
+                             WordCard(word = word, modifier = Modifier.fillMaxWidth()) // Basic display for overflow
+                        }
+                    }
                 }
             }
 
@@ -370,7 +498,7 @@ fun WordCard(
 
     Box(
         modifier = modifier
-            .aspectRatio(1f)
+            .aspectRatio(2f)
             .clip(RoundedCornerShape(16.dp))
             .background(bgColor),
         contentAlignment = Alignment.Center

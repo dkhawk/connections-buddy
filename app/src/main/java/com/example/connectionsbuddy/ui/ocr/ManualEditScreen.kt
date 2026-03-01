@@ -137,7 +137,7 @@ fun ManualEditScreen(
                     itemsIndexed(editedWords) { index, word ->
                         Card(
                             modifier = Modifier
-                                .aspectRatio(1f)
+                                .aspectRatio(2f)
                                 .clickable {
                                     editWordText = word
                                     editingWordIndex = index

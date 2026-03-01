@@ -32,6 +32,7 @@ fun CalibrationScreen(
     var bottomRatio by remember { mutableFloatStateOf(initialData.bottomRatio) }
     var leftRatio by remember { mutableFloatStateOf(initialData.leftRatio) }
     var rightRatio by remember { mutableFloatStateOf(initialData.rightRatio) }
+    var imageAspectRatio by remember { mutableStateOf<Float?>(null) }
 
     Scaffold(
         topBar = {
@@ -63,18 +64,33 @@ fun CalibrationScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .background(Color.Black)
+                .background(Color.Black),
+            contentAlignment = Alignment.Center
         ) {
-            AsyncImage(
-                model = imageUri,
-                contentDescription = "Puzzle Screenshot",
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Fit
-            )
+            Box(
+                modifier = if (imageAspectRatio != null) {
+                    Modifier.aspectRatio(imageAspectRatio!!)
+                } else {
+                    Modifier.fillMaxSize()
+                }
+            ) {
+                AsyncImage(
+                    model = imageUri,
+                    contentDescription = "Puzzle Screenshot",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit,
+                    onSuccess = { state ->
+                        val size = state.painter.intrinsicSize
+                        if (size.width > 0 && size.height > 0) {
+                            imageAspectRatio = size.width / size.height
+                        }
+                    }
+                )
 
-            // The bounding box overlay
-            Canvas(
-                modifier = Modifier
+                if (imageAspectRatio != null) {
+                    // The bounding box overlay
+                    Canvas(
+                        modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(Unit) {
                         detectDragGestures { change, dragAmount ->
@@ -148,6 +164,8 @@ fun CalibrationScreen(
                 drawCircle(handleColor, handleRadius, Offset((left+right)/2, bottom))
                 drawCircle(handleColor, handleRadius, Offset(left, (top+bottom)/2))
                 drawCircle(handleColor, handleRadius, Offset(right, (top+bottom)/2))
+            }
+                }
             }
         }
     }

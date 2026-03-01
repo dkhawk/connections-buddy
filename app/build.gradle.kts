@@ -76,6 +76,7 @@ dependencies {
     implementation(libs.generativeai)
     implementation(libs.material)
     implementation(libs.play.services.mlkit.text.recognition)
+    implementation(libs.androidx.exifinterface)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.androidx.core)
