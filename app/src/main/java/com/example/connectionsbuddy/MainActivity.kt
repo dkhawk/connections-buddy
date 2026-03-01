@@ -18,12 +18,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -32,6 +35,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
@@ -164,81 +168,80 @@ class MainActivity : ComponentActivity() {
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
-                    topBar = {
-                        if (currentImageUri == null && !showCalibration) {
-                            TopAppBar(
-                                title = { Text("Connections Buddy") },
-                                actions = {
-                                    IconButton(onClick = { showSettings = true }) {
-                                        Icon(Icons.Default.Settings, contentDescription = "Settings")
-                                    }
-                                }
-                            )
-                        }
-                    }
+                    snackbarHost = { SnackbarHost(snackbarHostState) }
                 ) { innerPadding ->
                     NavHost(navController = navController, startDestination = "home") {
                         composable("home") {
-                            // Home/Placeholder UI
-                            if (currentImageUri == null) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(innerPadding),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Text("Please share a Connections screenshot to this app.")
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    val photoPickerLauncher = rememberLauncherForActivityResult(
-                                        contract = ActivityResultContracts.PickVisualMedia(),
-                                        onResult = { uri ->
-                                            if (uri != null) {
-                                                currentImageUri = uri
-                                                croppedImageUri = null
-                                                extractedWords = null
-                                                navController.navigate("calibrate")
+                            Scaffold(
+                                topBar = {
+                                    TopAppBar(
+                                        title = { Text("Connections Buddy") },
+                                        actions = {
+                                            IconButton(onClick = { showSettings = true }) {
+                                                Icon(Icons.Default.Settings, contentDescription = "Settings")
                                             }
                                         }
                                     )
-                                    Button(onClick = {
-                                        photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                    }) {
-                                        Text("Load Image")
-                                    }
-                                    
-                                    val savedWords = initialGameState?.words
-                                    if (savedWords != null && savedWords.isNotEmpty()) {
-                                        Spacer(modifier = Modifier.height(16.dp))
-                                        Button(onClick = {
-                                            // Navigate to GameScreen with no arguments to signal loading from DataStore
-                                            navController.navigate("game/")
-                                        }) {
-                                            Text("Resume Previous Game")
+                                }
+                            ) { homePadding ->
+                                Box(modifier = Modifier.fillMaxSize().padding(homePadding)) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(16.dp)
+                                            .verticalScroll(rememberScrollState()),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        if (currentImageUri == null) {
+                                            Text("Please share a Connections screenshot to this app.")
+                                            Spacer(modifier = Modifier.height(16.dp))
+                                            val photoPickerLauncher = rememberLauncherForActivityResult(
+                                                contract = ActivityResultContracts.PickVisualMedia(),
+                                                onResult = { uri ->
+                                                    if (uri != null) {
+                                                        currentImageUri = uri
+                                                        croppedImageUri = null
+                                                        extractedWords = null
+                                                        navController.navigate("calibrate")
+                                                    }
+                                                }
+                                            )
+                                            Button(onClick = {
+                                                photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                            }) {
+                                                Text("Load Image")
+                                            }
+                                            
+                                            val lastGameExists = initialGameState?.words?.isNotEmpty() == true
+                                            if (lastGameExists) {
+                                                Spacer(modifier = Modifier.height(16.dp))
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        navController.navigate("game/")
+                                                    },
+                                                    modifier = Modifier
+                                                        .fillMaxWidth(0.8f)
+                                                        .height(56.dp)
+                                                ) {
+                                                    Text("Resume Previous Game")
+                                                }
+                                            }
+                                        } else if (isExtracting) {
+                                            CircularProgressIndicator()
+                                            Text("Extracting words...", modifier = Modifier.padding(top = 16.dp))
+                                        } else if (extractedWords != null) {
+                                            LaunchedEffect(Unit) {
+                                                navController.navigate("review_ocr/${Uri.encode(extractedWords!!.joinToString("___"))}")
+                                            }
+                                        } else {
+                                            LaunchedEffect(currentImageUri) {
+                                                navController.navigate("calibrate")
+                                            }
+                                            Text("Loading...")
                                         }
                                     }
                                 }
-                            } else if (isExtracting) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(innerPadding),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    CircularProgressIndicator()
-                                    Text("Extracting words...", modifier = Modifier.padding(top = 16.dp))
-                                }
-                            } else if (extractedWords != null) {
-                                navController.navigate("review_ocr/${Uri.encode(extractedWords!!.joinToString("___"))}")
-                            } else {
-                                // If currentImageUri is not null and we aren't extracting/viewing, we likely
-                                // just received a shared Intent. Redirect to calibrate.
-                                LaunchedEffect(currentImageUri) {
-                                    navController.navigate("calibrate")
-                                }
-                                Text("Loading...", modifier = Modifier.padding(innerPadding))
                             }
                         }
 
@@ -360,12 +363,18 @@ class MainActivity : ComponentActivity() {
                         ) { backStackEntry ->
                             val wordsArg = backStackEntry.arguments?.getString("words")
                             val wordsList = if (wordsArg != null && wordsArg.isNotEmpty()) Uri.decode(wordsArg).split("___") else emptyList()
-                            GameScreen(extractedWords = wordsList)
+                            GameScreen(
+                                extractedWords = wordsList,
+                                onBack = { navController.popBackStack() }
+                            )
                         }
                         
                         composable("game/") {
                             // Route for resuming game with empty extraction input
-                            GameScreen(extractedWords = emptyList())
+                            GameScreen(
+                                extractedWords = emptyList(),
+                                onBack = { navController.popBackStack() }
+                            )
                         }
                     }
                 }

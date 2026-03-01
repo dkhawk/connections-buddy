@@ -4,50 +4,16 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.DragHandle
-import androidx.compose.material3.Icon
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,19 +30,16 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.text.TextStyle
-import com.example.connectionsbuddy.data.GameState
-import com.example.connectionsbuddy.data.SavedWord
-import com.example.connectionsbuddy.data.gameStateStore
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.connectionsbuddy.ui.theme.ConnectionsBuddyTheme
-import kotlinx.coroutines.launch
-import androidx.compose.material3.ExperimentalMaterial3Api
 
 enum class WordColor(val color: Color) {
-    NONE(Color(0xFFE5E0D8)),
-    PURPLE(Color(0xFFB39DDB)),
-    BLUE(Color(0xFF90CAF9)),
-    GREEN(Color(0xFFA5D6A7)),
-    YELLOW(Color(0xFFFFF59D));
+    NONE(Color(0xFFFFFFFF)),
+    PURPLE(Color(0xFFD7B4F3)),
+    BLUE(Color(0xFF92D2F2)),
+    GREEN(Color(0xFFA0E6BA)),
+    YELLOW(Color(0xFFFFD384));
 
     val sortOrder: Int
         get() = when (this) {
@@ -94,6 +57,7 @@ data class GameWord(val id: Int, val text: String, var color: WordColor = WordCo
 @Composable
 fun GameScreen(
     extractedWords: List<String>,
+    onBack: () -> Unit = {},
     viewModel: GameViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -164,26 +128,75 @@ fun GameScreen(
         )
     }
 
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                TopAppBar(
-                    title = { Text("Connections Buddy") }
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color(0xFFF7F9FA),
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = {
+                    Text(
+                        "Connections Buddy",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF1A365D)
+                        )
+                    )
+                },
+                navigationIcon = {
+                    TextButton(onClick = onBack) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.ArrowBack,
+                                contentDescription = "Back",
+                                modifier = Modifier.size(20.dp),
+                                tint = Color(0xFF6A9BF1)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Back", color = Color(0xFF6A9BF1), fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                },
+                actions = {
+                    TextButton(onClick = { showClearConfirmation = true }) {
+                        Text("Clear Board", color = Color(0xFF6A9BF1), fontWeight = FontWeight.SemiBold)
+                    }
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = Color(0xFFF7F9FA)
                 )
-            }
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(horizontal = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(horizontal = 16.dp)
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(modifier = Modifier.height(24.dp))
+            
+            Text(
+                "4X4 GAME BOARD",
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 2.sp,
+                    color = Color(0xFF1A365D).copy(alpha = 0.6f)
+                )
+            )
+            
+            Text(
+                "Select 4 words to group into a category",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    color = Color(0xFF1A365D).copy(alpha = 0.4f)
+                ),
+                modifier = Modifier.padding(top = 4.dp, bottom = 24.dp)
+            )
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 viewModel.rowColors.forEachIndexed { rowIndex, rowColor ->
                     Row(
@@ -200,15 +213,12 @@ fun GameScreen(
                                 }
                             },
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Drag Handle
-                        Icon(
-                            imageVector = Icons.Default.DragHandle,
-                            contentDescription = "Move Row",
+                        // Drag Handle (Dots)
+                        Column(
                             modifier = Modifier
-                                .size(32.dp)
-                                .padding(4.dp)
+                                .padding(end = 4.dp)
                                 .pointerInput(Unit) {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = { offset ->
@@ -236,8 +246,23 @@ fun GameScreen(
                                         }
                                     )
                                 },
-                            tint = if (viewModel.draggingRowIndex == rowIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                        )
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            repeat(3) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(3.dp)
+                                            .background(Color(0xFFD1DDE6), CircleShape)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(3.dp)
+                                            .background(Color(0xFFD1DDE6), CircleShape)
+                                    )
+                                }
+                            }
+                        }
 
                         // 4 Words for this row
                         val rowWords = sortedWordsByColor.chunked(4).getOrNull(rowIndex) ?: emptyList()
@@ -270,66 +295,56 @@ fun GameScreen(
                         }
                     }
                 }
-                
-                // Unassigned words grid (if any)
-                val unassignedWords = sortedWordsByColor.drop(16)
-                if (unassignedWords.isNotEmpty()) {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(4),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        items(unassignedWords) { word ->
-                             WordCard(word = word, modifier = Modifier.fillMaxWidth())
-                        }
-                    }
-                }
             }
 
-            Surface(
+            // Bottom Area (Active Category)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 32.dp),
-                shape = RoundedCornerShape(32.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                tonalElevation = 2.dp
+                    .padding(vertical = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
-                    modifier = Modifier.padding(vertical = 24.dp, horizontal = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 40.dp, height = 4.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
+                Text(
+                    "ACTIVE CATEGORY",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                        letterSpacing = 1.sp,
+                        color = Color(0xFF1A365D).copy(alpha = 0.4f)
                     )
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        viewModel.rowColors.forEach { color ->
-                            ColorButton(
-                                color = color,
-                                label = color.name,
-                                isActive = viewModel.activeColor == color,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                viewModel.activeColor = color
+                )
+                
+                Spacer(modifier = Modifier.height(16.dp))
+                
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val colorsToDisplay = listOf(WordColor.PURPLE, WordColor.BLUE, WordColor.GREEN, WordColor.YELLOW)
+                    
+                    colorsToDisplay.forEachIndexed { index, color ->
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp)
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .clickable { viewModel.activeColor = color }
+                        ) {
+                            if (viewModel.activeColor == color) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .border(2.5.dp, Color(0xFF6A9BF1), CircleShape)
+                                )
                             }
-                            if (color != viewModel.rowColors.last()) {
-                                Spacer(Modifier.size(8.dp))
-                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .background(color.color, CircleShape)
+                            )
                         }
-                    }
-                    Spacer(modifier = Modifier.height(24.dp))
-                    androidx.compose.material3.OutlinedButton(
-                        onClick = { showClearConfirmation = true },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Clear Board")
                     }
                 }
             }
@@ -342,21 +357,28 @@ fun WordCard(
     word: GameWord,
     modifier: Modifier = Modifier
 ) {
+    val isUnassigned = word.color == WordColor.NONE
     val bgColor = word.color.color
-    val textColor = Color.Black
+    val borderColor = if (isUnassigned) Color(0xFFE8F1F8) else Color.Transparent
+    val textColor = Color(0xFF1A365D)
 
     Box(
         modifier = modifier
-            .aspectRatio(1.5f) // Taller buttons
+            .aspectRatio(1f) // Square as per mock
             .clip(RoundedCornerShape(12.dp))
             .background(bgColor)
+            .then(
+                if (isUnassigned) Modifier.border(1.5.dp, borderColor, RoundedCornerShape(12.dp))
+                else Modifier
+            )
             .padding(4.dp),
         contentAlignment = Alignment.Center
     ) {
         AutoResizingText(
             text = word.text.uppercase(),
             style = MaterialTheme.typography.bodyMedium.copy(
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.5.sp
             ),
             color = textColor
         )
@@ -395,59 +417,6 @@ fun AutoResizingText(
         style = resizedTextStyle,
         textAlign = TextAlign.Center
     )
-}
-
-@Composable
-fun ColorButton(
-    color: WordColor,
-    label: String,
-    isActive: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val borderModifier = if (isActive) {
-        Modifier.border(3.dp, Color.Black.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-    } else {
-        Modifier
-    }
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .then(borderModifier)
-            .clickable(onClick = onClick)
-            .background(color.color)
-            .padding(vertical = 8.dp)
-            .height(64.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(24.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.1f)),
-            contentAlignment = Alignment.Center
-        ) {
-            if (isActive) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = "Selected",
-                    tint = Color.Black.copy(alpha = 0.6f),
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = label,
-            color = Color.Black.copy(alpha = 0.7f),
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = FontWeight.Bold,
-                fontSize = 9.sp
-            )
-        )
-    }
 }
 
 @Preview
