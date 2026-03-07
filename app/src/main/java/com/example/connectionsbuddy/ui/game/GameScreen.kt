@@ -21,7 +21,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import android.content.res.Configuration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -167,189 +169,225 @@ fun GameScreen(
             )
         }
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(modifier = Modifier.height(24.dp))
-            
-            Text(
-                "4X4 GAME BOARD",
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 2.sp,
-                    color = Color(0xFF1A365D).copy(alpha = 0.6f)
-                )
-            )
-            
-            Text(
-                "Select 4 words to group into a category",
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    color = Color(0xFF1A365D).copy(alpha = 0.4f)
-                ),
-                modifier = Modifier.padding(top = 4.dp, bottom = 24.dp)
-            )
+        val configuration = LocalConfiguration.current
+        val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+        if (isLandscape) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                viewModel.rowColors.forEachIndexed { rowIndex, rowColor ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f) // Distribute vertical space
-                            .onGloballyPositioned { coords ->
-                                if (rowIndex == 0) {
-                                    viewModel.measuredRowHeight = coords.size.height.toFloat()
-                                }
-                            }
-                            .graphicsLayer {
-                                if (viewModel.draggingRowIndex == rowIndex) {
-                                    translationY = viewModel.dragOffsetY
-                                }
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // Drag Handle (Dots)
-                        Column(
+                // Game Board
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    viewModel.rowColors.forEachIndexed { rowIndex, _ ->
+                        Row(
                             modifier = Modifier
-                                .padding(end = 4.dp)
-                                .pointerInput(Unit) {
-                                    detectDragGesturesAfterLongPress(
-                                        onDragStart = { offset ->
-                                            viewModel.draggingRowIndex = rowIndex
-                                            viewModel.dragOffsetY = 0f
-                                        },
-                                        onDrag = { change, dragAmount ->
-                                            change.consume()
-                                            viewModel.dragOffsetY += dragAmount.y
-                                        },
-                                        onDragEnd = {
-                                            val draggedIndex = viewModel.draggingRowIndex ?: return@detectDragGesturesAfterLongPress
-                                            val rowHeight = if (viewModel.measuredRowHeight > 0) viewModel.measuredRowHeight else 250f
-                                            val offsetRows = kotlin.math.round(viewModel.dragOffsetY / rowHeight).toInt()
-                                            val targetIndex = (draggedIndex + offsetRows).coerceIn(0, 3)
-                                            
-                                            viewModel.swapRows(draggedIndex, targetIndex)
-                                            
-                                            viewModel.draggingRowIndex = null
-                                            viewModel.dragOffsetY = 0f
-                                        },
-                                        onDragCancel = {
-                                            viewModel.draggingRowIndex = null
-                                            viewModel.dragOffsetY = 0f
-                                        }
-                                    )
-                                },
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            repeat(3) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(3.dp)
-                                            .background(Color(0xFFD1DDE6), CircleShape)
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(3.dp)
-                                            .background(Color(0xFFD1DDE6), CircleShape)
-                                    )
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .onGloballyPositioned { coords ->
+                                    if (rowIndex == 0) {
+                                        viewModel.measuredRowHeight = coords.size.height.toFloat()
+                                    }
                                 }
-                            }
-                        }
+                                .graphicsLayer {
+                                    if (viewModel.draggingRowIndex == rowIndex) {
+                                        translationY = viewModel.dragOffsetY
+                                    }
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            DragHandle(rowIndex, viewModel)
 
-                        // 4 Words for this row
-                        val rowWords = sortedWordsByColor.chunked(4).getOrNull(rowIndex) ?: emptyList()
-                        rowWords.forEach { word ->
-                            WordCard(
-                                word = word,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight() // Fill available height in the row
-                                    .combinedClickable(
-                                        onClick = {
-                                            val newColor = if (word.color == viewModel.activeColor) {
-                                                WordColor.NONE
-                                            } else {
-                                                viewModel.activeColor
+                            val rowWords = sortedWordsByColor.chunked(4).getOrNull(rowIndex) ?: emptyList()
+                            rowWords.forEach { word ->
+                                WordCard(
+                                    word = word,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .combinedClickable(
+                                            onClick = {
+                                                val newColor = if (word.color == viewModel.activeColor) WordColor.NONE else viewModel.activeColor
+                                                viewModel.updateWordColor(word.id, newColor)
+                                            },
+                                            onDoubleClick = {
+                                                editWordText = word.text
+                                                editingWordId = word.id
+                                            },
+                                            onLongClick = {
+                                                val intent = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).apply {
+                                                    putExtra(android.app.SearchManager.QUERY, word.text)
+                                                }
+                                                context.startActivity(intent)
                                             }
-                                            viewModel.updateWordColor(word.id, newColor)
-                                        },
-                                        onDoubleClick = {
-                                            editWordText = word.text
-                                            editingWordId = word.id
-                                        },
-                                        onLongClick = {
-                                            val intent = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).apply {
-                                                putExtra(android.app.SearchManager.QUERY, word.text)
-                                            }
-                                            context.startActivity(intent)
-                                        }
-                                    )
-                            )
+                                        )
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            // Bottom Area (Active Category)
+                // Vertical Color Sidebar
+                Column(
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    ColorPicker(viewModel, vertical = true)
+                }
+            }
+        } else {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 24.dp), // Slightly reduced padding
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(
-                    "ACTIVE CATEGORY",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                        letterSpacing = 1.sp,
-                        color = Color(0xFF1A365D).copy(alpha = 0.4f)
-                    )
-                )
-                
-                Spacer(modifier = Modifier.height(16.dp))
-                
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                // Main Game Area
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    val colorsToDisplay = listOf(WordColor.PURPLE, WordColor.BLUE, WordColor.GREEN, WordColor.YELLOW)
-                    
-                    colorsToDisplay.forEachIndexed { index, color ->
-                        Box(
-                            contentAlignment = Alignment.Center,
+                    Spacer(modifier = Modifier.height(16.dp))
+                    viewModel.rowColors.forEachIndexed { rowIndex, _ ->
+                        Row(
                             modifier = Modifier
-                                .padding(horizontal = 12.dp)
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .clickable { viewModel.activeColor = color }
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .onGloballyPositioned { coords ->
+                                    if (rowIndex == 0) {
+                                        viewModel.measuredRowHeight = coords.size.height.toFloat()
+                                    }
+                                }
+                                .graphicsLayer {
+                                    if (viewModel.draggingRowIndex == rowIndex) {
+                                        translationY = viewModel.dragOffsetY
+                                    }
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            if (viewModel.activeColor == color) {
-                                Box(
+                            DragHandle(rowIndex, viewModel)
+
+                            val rowWords = sortedWordsByColor.chunked(4).getOrNull(rowIndex) ?: emptyList()
+                            rowWords.forEach { word ->
+                                WordCard(
+                                    word = word,
                                     modifier = Modifier
-                                        .size(48.dp)
-                                        .border(2.5.dp, Color(0xFF6A9BF1), CircleShape)
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .combinedClickable(
+                                            onClick = {
+                                                val newColor = if (word.color == viewModel.activeColor) WordColor.NONE else viewModel.activeColor
+                                                viewModel.updateWordColor(word.id, newColor)
+                                            },
+                                            onDoubleClick = {
+                                                editWordText = word.text
+                                                editingWordId = word.id
+                                            },
+                                            onLongClick = {
+                                                val intent = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).apply {
+                                                    putExtra(android.app.SearchManager.QUERY, word.text)
+                                                }
+                                                context.startActivity(intent)
+                                            }
+                                        )
                                 )
                             }
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .background(color.color, CircleShape)
-                            )
                         }
                     }
+                }
+
+                // Bottom Color Picker
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    ColorPicker(viewModel, vertical = false)
                 }
             }
         }
+    }
+}
+
+@Composable
+fun DragHandle(rowIndex: Int, viewModel: GameViewModel) {
+    Column(
+        modifier = Modifier
+            .padding(end = 4.dp)
+            .pointerInput(Unit) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { viewModel.draggingRowIndex = rowIndex; viewModel.dragOffsetY = 0f },
+                    onDrag = { change, dragAmount -> change.consume(); viewModel.dragOffsetY += dragAmount.y },
+                    onDragEnd = {
+                        val draggedIndex = viewModel.draggingRowIndex ?: return@detectDragGesturesAfterLongPress
+                        val rowHeight = if (viewModel.measuredRowHeight > 0) viewModel.measuredRowHeight else 250f
+                        val offsetRows = kotlin.math.round(viewModel.dragOffsetY / rowHeight).toInt()
+                        val targetIndex = (draggedIndex + offsetRows).coerceIn(0, 3)
+                        viewModel.swapRows(draggedIndex, targetIndex)
+                        viewModel.draggingRowIndex = null; viewModel.dragOffsetY = 0f
+                    },
+                    onDragCancel = { viewModel.draggingRowIndex = null; viewModel.dragOffsetY = 0f }
+                )
+            },
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        repeat(3) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(modifier = Modifier.size(3.dp).background(Color(0xFFD1DDE6), CircleShape))
+                Box(modifier = Modifier.size(3.dp).background(Color(0xFFD1DDE6), CircleShape))
+            }
+        }
+    }
+}
+
+@Composable
+fun ColorPicker(viewModel: GameViewModel, vertical: Boolean) {
+    val colorsToDisplay = listOf(WordColor.PURPLE, WordColor.BLUE, WordColor.GREEN, WordColor.YELLOW)
+    if (vertical) {
+        Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            colorsToDisplay.forEach { ColorCircle(color = it, viewModel = viewModel) }
+        }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            colorsToDisplay.forEach { ColorCircle(color = it, viewModel = viewModel) }
+        }
+    }
+}
+
+@Composable
+fun ColorCircle(color: WordColor, viewModel: GameViewModel) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable { viewModel.activeColor = color }
+    ) {
+        if (viewModel.activeColor == color) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .border(2.5.dp, Color(0xFF6A9BF1), CircleShape)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .background(color.color, CircleShape)
+        )
     }
 }
 
