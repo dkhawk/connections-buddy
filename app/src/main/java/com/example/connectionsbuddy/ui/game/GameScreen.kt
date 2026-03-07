@@ -171,8 +171,7 @@ fun GameScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp)
-                .verticalScroll(rememberScrollState()),
+                .padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(modifier = Modifier.height(24.dp))
@@ -202,6 +201,7 @@ fun GameScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .weight(1f) // Distribute vertical space
                             .onGloballyPositioned { coords ->
                                 if (rowIndex == 0) {
                                     viewModel.measuredRowHeight = coords.size.height.toFloat()
@@ -271,6 +271,7 @@ fun GameScreen(
                                 word = word,
                                 modifier = Modifier
                                     .weight(1f)
+                                    .fillMaxHeight() // Fill available height in the row
                                     .combinedClickable(
                                         onClick = {
                                             val newColor = if (word.color == viewModel.activeColor) {
@@ -301,7 +302,7 @@ fun GameScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 32.dp),
+                    .padding(vertical = 24.dp), // Slightly reduced padding
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
@@ -364,7 +365,6 @@ fun WordCard(
 
     Box(
         modifier = modifier
-            .aspectRatio(1f) // Square as per mock
             .clip(RoundedCornerShape(12.dp))
             .background(bgColor)
             .then(
@@ -376,9 +376,10 @@ fun WordCard(
     ) {
         AutoResizingText(
             text = word.text.uppercase(),
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.5.sp
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontSize = 22.sp, // Significantly larger for accessibility
+                fontWeight = FontWeight.Black, // Heavier weight for better visibility
+                letterSpacing = 0.sp
             ),
             color = textColor
         )

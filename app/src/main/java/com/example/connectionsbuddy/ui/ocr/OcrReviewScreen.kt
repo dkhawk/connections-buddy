@@ -165,7 +165,7 @@ fun OcrReviewScreen(
                                 Card(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .aspectRatio(1f)
+                                        .height(80.dp) // Larger fixed height for better visibility
                                         .clickable { onEditWords(words) },
                                     shape = RoundedCornerShape(8.dp),
                                     colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -180,7 +180,7 @@ fun OcrReviewScreen(
                                         Text(
                                             text = word.uppercase(),
                                             style = TextStyle(
-                                                fontSize = 11.sp,
+                                                fontSize = 16.sp, // Larger font
                                                 fontWeight = FontWeight.Black,
                                                 color = Color(0xFF1A365D),
                                                 textAlign = TextAlign.Center
