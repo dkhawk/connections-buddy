@@ -58,6 +58,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateWordColor(wordId: Int, newColor: WordColor) {
+        if (newColor != WordColor.NONE) {
+            val count = words.count { it.color == newColor }
+            if (count >= 4) {
+                val word = words.find { it.id == wordId }
+                // If the word already has this color, we allow toggling it off (done below).
+                // If it's a different color or NONE, and we already have 4 of the new color, we block it.
+                if (word?.color != newColor) return
+            }
+        }
         val index = words.indexOfFirst { it.id == wordId }
         if (index != -1) {
             words[index] = words[index].copy(color = newColor)
