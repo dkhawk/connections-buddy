@@ -75,7 +75,11 @@ fun AutoFittingWordText(
                 return !result.hasVisualOverflow
             }
 
-            fun fitsTwoLinesCleanly(fontSizeSp: Float, candidateStyle: TextStyle): Boolean {
+            fun fitsTwoLinesCleanly(
+                fontSizeSp: Float,
+                candidateStyle: TextStyle,
+                requireHyphenOnSplit: Boolean
+            ): Boolean {
                 val result = textMeasurer.measure(
                     text = displayText,
                     style = candidateStyle.copy(fontSize = fontSizeSp.sp),
@@ -89,6 +93,22 @@ fun AutoFittingWordText(
                     val lineLen = result.getLineEnd(line, visibleEnd = true) - result.getLineStart(line)
                     if (lineLen < 2 && displayText.length > 2) return false
                 }
+                // For a single unhyphenated word, reject raw mid-word breaks without a hyphen (e.g. "BOYF / RIEND")
+                if (requireHyphenOnSplit && result.lineCount == 2) {
+                    val line0End = result.getLineEnd(0, visibleEnd = true)
+                    val line0Text = displayText.substring(0, line0End)
+                    val plainLine0Width = textMeasurer.measure(
+                        text = line0Text,
+                        style = candidateStyle.copy(fontSize = fontSizeSp.sp, hyphens = Hyphens.None),
+                        softWrap = false,
+                        maxLines = 1
+                    ).size.width
+                    val renderedLine0Width = result.getLineRight(0) - result.getLineLeft(0)
+                    // A visible hyphen adds noticeable width beyond the raw substring
+                    if (renderedLine0Width <= plainLine0Width + 2f) {
+                        return false
+                    }
+                }
                 return true
             }
 
@@ -101,10 +121,14 @@ fun AutoFittingWordText(
                 return null
             }
 
-            fun findLargestTwoLine(candidateStyle: TextStyle, floorSp: Float): Float? {
+            fun findLargestTwoLine(
+                candidateStyle: TextStyle,
+                floorSp: Float,
+                requireHyphenOnSplit: Boolean
+            ): Float? {
                 var size = maxSp
                 while (size >= floorSp - 0.01f) {
-                    if (fitsTwoLinesCleanly(size, candidateStyle)) return size
+                    if (fitsTwoLinesCleanly(size, candidateStyle, requireHyphenOnSplit)) return size
                     size -= stepSp
                 }
                 return null
@@ -124,9 +148,9 @@ fun AutoFittingWordText(
                         softWrap = false
                     )
                 } else {
-                    // 2) For longer words (e.g. ULTRASOUND, INSPIRATIONAL), allow 2-line hyphenated wrap
+                    // 2) For longer words (e.g. ULTRASOUND, INSPIRATIONAL), allow 2-line wrap ONLY if Android hyphenates it
                     val twoLineFloor = (maxSp * 0.65f).coerceAtLeast(minSp)
-                    val twoLineSize = findLargestTwoLine(hyphenatedBaseStyle, twoLineFloor)
+                    val twoLineSize = findLargestTwoLine(hyphenatedBaseStyle, twoLineFloor, requireHyphenOnSplit = true)
                     if (twoLineSize != null) {
                         FittedTextConfig(
                             style = hyphenatedBaseStyle.copy(
@@ -137,7 +161,7 @@ fun AutoFittingWordText(
                             softWrap = true
                         )
                     } else {
-                        // 3) Final fallback: scale down on 1 line to guarantee no clipping/orphan break
+                        // 3) Final fallback: scale down on 1 line to guarantee no clipping or unhyphenated mid-word break
                         val fallbackSingle = findLargestSingleLine(minSp) ?: minSp
                         FittedTextConfig(
                             style = style.copy(
@@ -151,7 +175,7 @@ fun AutoFittingWordText(
                 }
             } else {
                 // Multi-word or already hyphenated: wrap cleanly up to 2 lines and scale to fit
-                val twoLineSize = findLargestTwoLine(hyphenatedBaseStyle, minSp)
+                val twoLineSize = findLargestTwoLine(hyphenatedBaseStyle, minSp, requireHyphenOnSplit = false)
                 if (twoLineSize != null) {
                     FittedTextConfig(
                         style = hyphenatedBaseStyle.copy(
