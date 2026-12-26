@@ -20,7 +20,7 @@ val hasReleaseSigning = keystorePropertiesFile.exists() &&
     listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
         .all { !keystoreProperties.getProperty(it).isNullOrBlank() }
 
-val appVersionName = "1.0.1" // x-release-please-version
+val appVersionName = "1.1.0" // x-release-please-version
 val appBuildDate = LocalDate.now(ZoneOffset.UTC)
     .format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US))
 val appVersionCode = (findProperty("versionCode") as String?)?.toIntOrNull() ?: run {

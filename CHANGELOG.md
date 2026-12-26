@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/dkhawk/connections-buddy/compare/v1.0.1...v1.1.0) (2026-12-26)
+
+
+### Features
+
+* display version and build date on home screen ([fb8f27a](https://github.com/dkhawk/connections-buddy/commit/fb8f27aba99515c32a694679c2652289bb778f9d))
+
 ## [1.0.1](https://github.com/dkhawk/connections-buddy/compare/v1.0.0...v1.0.1) (2026-12-26)
 
 
