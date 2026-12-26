@@ -38,6 +38,15 @@ import com.example.connectionsbuddy.ocr.WordValidationIssue
 import com.example.connectionsbuddy.ocr.WordValidator
 import com.example.connectionsbuddy.ui.components.AutoFittingWordText
 import com.example.connectionsbuddy.ui.theme.ConnectionsBuddyTheme
+import java.io.File
+
+internal fun shouldUseImageByDefault(text: String, cellImagePath: String?): Boolean {
+    if (cellImagePath.isNullOrBlank()) return false
+    val trimmed = text.trim()
+    return trimmed.isEmpty() ||
+        trimmed.equals("[UNSURE]", ignoreCase = true) ||
+        trimmed.none { it.isLetterOrDigit() }
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -45,14 +54,22 @@ fun OcrReviewScreen(
     words: List<String>,
     imageUri: Uri?,
     initialCalibrationData: CalibrationData,
+    cellImagePaths: List<String> = emptyList(),
     isExtracting: Boolean = false,
     onBack: () -> Unit = {},
     onRetryWithGemini: (Uri, CalibrationData) -> Unit,
-    onEditWords: (List<String>) -> Unit,
-    onContinueToGame: (List<String>) -> Unit
+    onEditWords: (List<String>, List<String?>) -> Unit,
+    onContinueToGame: (List<String>, List<String?>) -> Unit
 ) {
     val context = LocalContext.current
     val currentWords = remember(words) { mutableStateListOf<String>().apply { addAll(words) } }
+    val useImageFlags = remember(words, cellImagePaths) {
+        mutableStateListOf<Boolean>().apply {
+            for (i in words.indices) {
+                add(shouldUseImageByDefault(words[i], cellImagePaths.getOrNull(i)))
+            }
+        }
+    }
     var validationIssues by remember(words) { mutableStateOf<Map<Int, WordValidationIssue>>(emptyMap()) }
     var editingIndex by remember { mutableStateOf<Int?>(null) }
     var editingText by remember { mutableStateOf("") }
@@ -62,55 +79,128 @@ fun OcrReviewScreen(
     var offset by remember { mutableStateOf(Offset.Zero) }
 
     val wordsSnapshot = currentWords.toList()
-    LaunchedEffect(wordsSnapshot) {
-        validationIssues = WordValidator.validateWords(context, wordsSnapshot)
+    val imageIndicesSnapshot = useImageFlags.mapIndexedNotNull { index, useImage ->
+        if (useImage && !cellImagePaths.getOrNull(index).isNullOrBlank()) index else null
+    }.toSet()
+
+    fun activeImagePaths(): List<String?> = List(currentWords.size) { index ->
+        if (useImageFlags.getOrNull(index) == true) {
+            cellImagePaths.getOrNull(index)?.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
+    }
+
+    LaunchedEffect(wordsSnapshot, imageIndicesSnapshot) {
+        validationIssues = WordValidator.validateWords(context, wordsSnapshot, skipIndices = imageIndicesSnapshot)
     }
 
     editingIndex?.let { index ->
-        val issue = validationIssues[index]
+        val issue = if (index in imageIndicesSnapshot) null else validationIssues[index]
+        val cellPath = cellImagePaths.getOrNull(index)?.takeIf { it.isNotBlank() }
+        val cellFile = cellPath?.let { File(it) }?.takeIf { it.exists() }
+        val currentlyUsingImage = useImageFlags.getOrNull(index) == true && cellFile != null
+
         AlertDialog(
             onDismissRequest = { editingIndex = null },
-            title = { Text(if (issue != null) "Fix Flagged Word" else "Edit Word") },
+            title = {
+                Text(
+                    when {
+                        currentlyUsingImage -> "Image Tile"
+                        issue != null -> "Fix Flagged Word"
+                        else -> "Edit Word"
+                    }
+                )
+            },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
-                        value = editingText,
-                        onValueChange = { editingText = it },
-                        label = { Text("Word") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (issue != null && issue.suggestions.isNotEmpty()) {
-                        Text(
-                            text = "Suggestions",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color(0xFF718096)
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (cellFile != null) {
+                        Card(
+                            modifier = Modifier.size(96.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F5F9)),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                         ) {
-                            issue.suggestions.forEach { suggestion ->
-                                SuggestionChip(
-                                    onClick = {
-                                        currentWords[index] = suggestion
-                                        editingIndex = null
-                                    },
-                                    label = { Text(suggestion, fontWeight = FontWeight.Bold) }
-                                )
+                            AsyncImage(
+                                model = cellFile,
+                                contentDescription = "Cropped tile image",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(4.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (index < useImageFlags.size) {
+                                    useImageFlags[index] = !currentlyUsingImage
+                                }
+                                editingIndex = null
+                            }
+                        ) {
+                            Text(if (currentlyUsingImage) "Switch to Text" else "Use Cropped Image")
+                        }
+                    }
+
+                    if (!currentlyUsingImage) {
+                        OutlinedTextField(
+                            value = editingText,
+                            onValueChange = { editingText = it },
+                            label = { Text("Word") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (issue != null && issue.suggestions.isNotEmpty()) {
+                            Text(
+                                text = "Suggestions",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color(0xFF718096),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                issue.suggestions.forEach { suggestion ->
+                                    SuggestionChip(
+                                        onClick = {
+                                            currentWords[index] = suggestion
+                                            if (index < useImageFlags.size) {
+                                                useImageFlags[index] = false
+                                            }
+                                            editingIndex = null
+                                        },
+                                        label = { Text(suggestion, fontWeight = FontWeight.Bold) }
+                                    )
+                                }
                             }
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        currentWords[index] = editingText.trim()
-                        editingIndex = null
+                if (!currentlyUsingImage) {
+                    TextButton(
+                        onClick = {
+                            currentWords[index] = editingText.trim()
+                            if (index < useImageFlags.size) {
+                                useImageFlags[index] = false
+                            }
+                            editingIndex = null
+                        }
+                    ) {
+                        Text("Save")
                     }
-                ) {
-                    Text("Save")
+                } else {
+                    TextButton(onClick = { editingIndex = null }) {
+                        Text("Done")
+                    }
                 }
             },
             dismissButton = {
@@ -118,13 +208,15 @@ fun OcrReviewScreen(
                     TextButton(
                         onClick = {
                             editingIndex = null
-                            onEditWords(currentWords.toList())
+                            onEditWords(currentWords.toList(), activeImagePaths())
                         }
                     ) {
                         Text("Edit All")
                     }
-                    TextButton(onClick = { editingIndex = null }) {
-                        Text("Cancel")
+                    if (!currentlyUsingImage) {
+                        TextButton(onClick = { editingIndex = null }) {
+                            Text("Cancel")
+                        }
                     }
                 }
             }
@@ -243,7 +335,13 @@ fun OcrReviewScreen(
                         ) {
                             rowWords.forEachIndexed { colIdx, word ->
                                 val wordIndex = rowIdx * 4 + colIdx
-                                val isFlagged = validationIssues.containsKey(wordIndex)
+                                val isImageTile = wordIndex in imageIndicesSnapshot
+                                val cellFile = if (isImageTile) {
+                                    cellImagePaths.getOrNull(wordIndex)?.let { File(it) }?.takeIf { it.exists() }
+                                } else {
+                                    null
+                                }
+                                val isFlagged = !isImageTile && validationIssues.containsKey(wordIndex)
                                 val cardBg = if (isFlagged) Color(0xFFFEF2F2) else Color.White
                                 val cardBorder = if (isFlagged) {
                                     BorderStroke(2.dp, Color(0xFFDC2626))
@@ -270,44 +368,55 @@ fun OcrReviewScreen(
                                             .padding(horizontal = 4.dp, vertical = 4.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (isFlagged) {
-                                            Box(
+                                        if (cellFile != null) {
+                                            AsyncImage(
+                                                model = cellFile,
+                                                contentDescription = "Cropped tile image",
+                                                contentScale = ContentScale.Fit,
                                                 modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .size(16.dp)
-                                                    .background(Color(0xFFDC2626), CircleShape),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Warning,
-                                                    contentDescription = "Possible OCR error",
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(10.dp)
-                                                )
-                                            }
-                                        }
-
-                                        if (word.isBlank()) {
-                                            Text(
-                                                text = "MISSING",
-                                                style = TextStyle(
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFFDC2626),
-                                                    textAlign = TextAlign.Center
-                                                )
+                                                    .fillMaxSize()
+                                                    .clip(RoundedCornerShape(6.dp))
                                             )
                                         } else {
-                                            AutoFittingWordText(
-                                                text = word,
-                                                color = textColor,
-                                                style = TextStyle(
-                                                    fontWeight = FontWeight.Black,
-                                                    letterSpacing = 0.sp
-                                                ),
-                                                maxFontSize = 16.sp,
-                                                minFontSize = 9.sp
-                                            )
+                                            if (isFlagged) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .size(16.dp)
+                                                        .background(Color(0xFFDC2626), CircleShape),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Warning,
+                                                        contentDescription = "Possible OCR error",
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(10.dp)
+                                                    )
+                                                }
+                                            }
+
+                                            if (word.isBlank()) {
+                                                Text(
+                                                    text = "MISSING",
+                                                    style = TextStyle(
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFFDC2626),
+                                                        textAlign = TextAlign.Center
+                                                    )
+                                                )
+                                            } else {
+                                                AutoFittingWordText(
+                                                    text = word,
+                                                    color = textColor,
+                                                    style = TextStyle(
+                                                        fontWeight = FontWeight.Black,
+                                                        letterSpacing = 0.sp
+                                                    ),
+                                                    maxFontSize = 16.sp,
+                                                    minFontSize = 9.sp
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -324,11 +433,13 @@ fun OcrReviewScreen(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
+                val imageCount = imageIndicesSnapshot.size
                 val issueCount = validationIssues.size
                 val statusText = when {
-                    issueCount == 1 -> "1 word may have an OCR error (highlighted). Tap it to fix, or Retry OCR."
-                    issueCount > 1 -> "$issueCount words may have OCR errors (highlighted). Tap to fix, or Retry OCR."
-                    else -> "Tap any word to correct inaccuracies from the scan."
+                    issueCount == 1 -> "1 word may have an OCR error (highlighted). Tap it to fix or use its image."
+                    issueCount > 1 -> "$issueCount words may have OCR errors (highlighted). Tap to fix or use their images."
+                    imageCount > 0 -> "Non-word tiles use cropped images. Tap any tile to edit or switch between text and image."
+                    else -> "Tap any word to correct inaccuracies or switch to its cropped image."
                 }
                 Text(
                     text = statusText,
@@ -375,7 +486,7 @@ fun OcrReviewScreen(
 
                     // Confirm & Start Button
                     Button(
-                        onClick = { onContinueToGame(currentWords.toList()) },
+                        onClick = { onContinueToGame(currentWords.toList(), activeImagePaths()) },
                         modifier = Modifier
                             .weight(1.3f)
                             .height(72.dp),
@@ -436,8 +547,8 @@ fun OcrReviewScreenPreview() {
             imageUri = null,
             initialCalibrationData = CalibrationData(),
             onRetryWithGemini = { _, _ -> },
-            onEditWords = { _ -> },
-            onContinueToGame = { _ -> }
+            onEditWords = { _, _ -> },
+            onContinueToGame = { _, _ -> }
         )
     }
 }

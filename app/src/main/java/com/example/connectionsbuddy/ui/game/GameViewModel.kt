@@ -30,26 +30,37 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     
     val rowColors = listOf(WordColor.PURPLE, WordColor.BLUE, WordColor.GREEN, WordColor.YELLOW)
 
-    fun initialize(extractedWords: List<String>) {
+    fun initialize(
+        extractedWords: List<String>,
+        extractedImagePaths: List<String?> = emptyList()
+    ) {
         if (hasInitialized) return
         
         viewModelScope.launch {
             val savedState = gameStateStore.data.first()
             
-            if (extractedWords.isNotEmpty()) {
+            if (extractedWords.isNotEmpty() || extractedImagePaths.any { !it.isNullOrBlank() }) {
                 // New extraction overrides store
                 words.clear()
-                extractedWords.take(16).forEachIndexed { index, s ->
-                    words.add(GameWord(index, s))
+                val count = maxOf(extractedWords.size, extractedImagePaths.size).coerceAtMost(16)
+                for (index in 0 until count) {
+                    words.add(
+                        GameWord(
+                            id = index,
+                            text = extractedWords.getOrElse(index) { "" },
+                            imagePath = extractedImagePaths.getOrNull(index)?.takeIf { it.isNotBlank() }
+                        )
+                    )
                 }
                 while (words.size < 16) {
                     words.add(GameWord(words.size, ""))
                 }
+                saveState()
             } else if (savedState.words.size == 16) {
                 // Load from DataStore
                 words.clear()
                 savedState.words.forEach {
-                    words.add(GameWord(it.id, it.text, it.color))
+                    words.add(GameWord(it.id, it.text, it.color, it.imagePath))
                 }
             }
             
@@ -113,7 +124,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun saveState() {
         viewModelScope.launch {
-            val savedList = words.map { SavedWord(it.id, it.text, it.color) }
+            val savedList = words.map { SavedWord(it.id, it.text, it.color, it.imagePath) }
             gameStateStore.updateData { GameState(savedList) }
         }
     }

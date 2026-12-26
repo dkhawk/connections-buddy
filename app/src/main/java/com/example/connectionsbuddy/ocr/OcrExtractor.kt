@@ -3,6 +3,7 @@ package com.example.connectionsbuddy.ocr
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
@@ -22,6 +23,50 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+
+internal data class OcrTextBox<T>(
+    val value: T,
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int
+) {
+    val height: Int get() = (bottom - top).coerceAtLeast(1)
+    val centerY: Double get() = (top + bottom) / 2.0
+}
+
+/**
+ * Sorts OCR elements within a single grid cell into reading order (top-to-bottom lines,
+ * left-to-right within each line) using each element's own line height rather than a fixed
+ * fraction of the cell height.
+ *
+ * This avoids flipping tightly stacked centered words like "ZEBRA" over "STRIPES" into
+ * "STRIPES ZEBRA" when the wider bottom line has a smaller `left` coordinate.
+ */
+internal fun <T> sortCellTextBoxes(boxes: List<OcrTextBox<T>>): List<T> {
+    if (boxes.size <= 1) return boxes.map { it.value }
+
+    val byCenterY = boxes.sortedBy { it.centerY }
+    val lines = mutableListOf<MutableList<OcrTextBox<T>>>()
+
+    for (box in byCenterY) {
+        val currentLine = lines.lastOrNull()
+        if (currentLine == null) {
+            lines.add(mutableListOf(box))
+        } else {
+            val lineCenterY = currentLine.map { it.centerY }.average()
+            val lineAvgHeight = currentLine.map { it.height }.average()
+            val sameLineThreshold = minOf(lineAvgHeight, box.height.toDouble()) * 0.5
+            if (abs(box.centerY - lineCenterY) <= sameLineThreshold) {
+                currentLine.add(box)
+            } else {
+                lines.add(mutableListOf(box))
+            }
+        }
+    }
+
+    return lines.flatMap { line -> line.sortedBy { it.left } }.map { it.value }
+}
 
 class OcrExtractor(private val context: Context) {
 
@@ -93,6 +138,128 @@ class OcrExtractor(private val context: Context) {
         }
     }
 
+    /**
+     * Slices a cropped 4x4 puzzle image into 16 individual cell PNG thumbnails saved under
+     * `filesDir/puzzle_cells/<batchId>/` so they survive app restarts for resumed games.
+     */
+    suspend fun sliceGridCells(croppedImageUri: Uri): List<String> = withContext(Dispatchers.IO) {
+        val bitmap = loadBitmap(croppedImageUri) ?: return@withContext emptyList()
+        val cellWidth = bitmap.width / 4
+        val cellHeight = bitmap.height / 4
+        if (cellWidth <= 0 || cellHeight <= 0) return@withContext emptyList()
+
+        val batchDir = File(context.filesDir, "puzzle_cells/${UUID.randomUUID()}")
+        if (!batchDir.mkdirs() && !batchDir.exists()) return@withContext emptyList()
+
+        val paths = mutableListOf<String>()
+        for (row in 0 until 4) {
+            for (col in 0 until 4) {
+                val index = row * 4 + col
+                val rawLeft = col * cellWidth
+                val rawTop = row * cellHeight
+                val rawRight = if (col == 3) bitmap.width else rawLeft + cellWidth
+                val rawBottom = if (row == 3) bitmap.height else rawTop + cellHeight
+                val rawCell = Bitmap.createBitmap(
+                    bitmap,
+                    rawLeft,
+                    rawTop,
+                    (rawRight - rawLeft).coerceAtLeast(1),
+                    (rawBottom - rawTop).coerceAtLeast(1)
+                )
+                val trimmed = trimOuterWhiteBorder(rawCell)
+                val outFile = File(batchDir, "cell_$index.png")
+                try {
+                    FileOutputStream(outFile).use { out ->
+                        trimmed.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    }
+                    paths += outFile.absolutePath
+                } catch (e: Exception) {
+                    Log.e("OcrExtractor", "Failed to save cell $index image", e)
+                    paths += ""
+                } finally {
+                    if (trimmed !== rawCell) {
+                        trimmed.recycle()
+                    }
+                    rawCell.recycle()
+                }
+            }
+        }
+        paths
+    }
+
+    /**
+     * Deletes cell thumbnail batch directories that are no longer referenced by either the
+     * active OCR review flow or the saved game state.
+     */
+    suspend fun cleanupUnusedCellDirectories(keepPaths: Collection<String>) = withContext(Dispatchers.IO) {
+        val rootDir = File(context.filesDir, "puzzle_cells")
+        if (!rootDir.exists()) return@withContext
+        val keepDirs = keepPaths
+            .filter { it.isNotBlank() }
+            .mapNotNull { File(it).parentFile?.canonicalPath }
+            .toSet()
+        rootDir.listFiles()?.forEach { child ->
+            if (child.isDirectory && child.canonicalPath !in keepDirs) {
+                child.deleteRecursively()
+            }
+        }
+    }
+
+    private fun trimOuterWhiteBorder(bitmap: Bitmap): Bitmap {
+        val width = bitmap.width
+        val height = bitmap.height
+        val maxTrimX = (width * 0.12f).toInt()
+        val maxTrimY = (height * 0.12f).toInt()
+
+        fun isMostlyWhiteRow(y: Int): Boolean {
+            var whiteCount = 0
+            val step = (width / 32).coerceAtLeast(1)
+            var samples = 0
+            var x = 0
+            while (x < width) {
+                val pixel = bitmap.getPixel(x, y)
+                if (Color.red(pixel) >= 244 && Color.green(pixel) >= 244 && Color.blue(pixel) >= 244) {
+                    whiteCount++
+                }
+                samples++
+                x += step
+            }
+            return samples > 0 && whiteCount.toFloat() / samples >= 0.95f
+        }
+
+        fun isMostlyWhiteCol(x: Int): Boolean {
+            var whiteCount = 0
+            val step = (height / 32).coerceAtLeast(1)
+            var samples = 0
+            var y = 0
+            while (y < height) {
+                val pixel = bitmap.getPixel(x, y)
+                if (Color.red(pixel) >= 244 && Color.green(pixel) >= 244 && Color.blue(pixel) >= 244) {
+                    whiteCount++
+                }
+                samples++
+                y += step
+            }
+            return samples > 0 && whiteCount.toFloat() / samples >= 0.95f
+        }
+
+        var top = 0
+        while (top < maxTrimY && isMostlyWhiteRow(top)) top++
+        var bottom = height - 1
+        while (bottom > height - 1 - maxTrimY && bottom > top && isMostlyWhiteRow(bottom)) bottom--
+        var left = 0
+        while (left < maxTrimX && isMostlyWhiteCol(left)) left++
+        var right = width - 1
+        while (right > width - 1 - maxTrimX && right > left && isMostlyWhiteCol(right)) right--
+
+        val cropW = right - left + 1
+        val cropH = bottom - top + 1
+        if (cropW <= 0 || cropH <= 0 || (cropW == width && cropH == height)) {
+            return bitmap
+        }
+        return Bitmap.createBitmap(bitmap, left, top, cropW, cropH)
+    }
+
     suspend fun extractWords(imageUri: Uri): List<String> = withContext(Dispatchers.IO) {
         val croppedBitmap = loadBitmap(imageUri) ?: return@withContext emptyList()
         
@@ -146,18 +313,11 @@ class OcrExtractor(private val context: Context) {
                     continue
                 }
                 
-                // Sort elements in the bucket: top-to-bottom, then left-to-right
-                // For multi-line text inside a single cell, Y matters more than X
-                // We'll use a simple heuristic to sort by Y. If Y's are roughly the same, sort by X.
-                val bucketRowTolerance = cellHeight / 4.0
-                val sortedBucket = bucketElements.sortedWith(Comparator { e1, e2 ->
-                    val yDiff = (e1.boundingBox?.top ?: 0) - (e2.boundingBox?.top ?: 0)
-                    if (abs(yDiff) > bucketRowTolerance) {
-                        yDiff
-                    } else {
-                        (e1.boundingBox?.left ?: 0) - (e2.boundingBox?.left ?: 0)
-                    }
-                })
+                val textBoxes = bucketElements.mapNotNull { element ->
+                    val box = element.boundingBox ?: return@mapNotNull null
+                    OcrTextBox(element, box.left, box.top, box.right, box.bottom)
+                }
+                val sortedBucket = sortCellTextBoxes(textBoxes)
                 
                 val cellText = sortedBucket.joinToString(" ") { it.text.trim().replace("\n", " ") }
                 words.add(cellText)

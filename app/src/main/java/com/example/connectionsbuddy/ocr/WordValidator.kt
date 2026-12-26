@@ -36,12 +36,14 @@ object WordValidator {
 
     suspend fun validateWords(
         context: Context,
-        words: List<String>
+        words: List<String>,
+        skipIndices: Set<Int> = emptySet()
     ): Map<Int, WordValidationIssue> {
         val issues = mutableMapOf<Int, WordValidationIssue>()
         val tokensToCheck = mutableListOf<Pair<Int, String>>()
 
         words.forEachIndexed { index, raw ->
+            if (index in skipIndices) return@forEachIndexed
             val trimmed = raw.trim()
             if (trimmed.isEmpty()) {
                 issues[index] = WordValidationIssue(index, raw, emptyList())
@@ -129,7 +131,7 @@ object WordValidator {
                     override fun onGetSentenceSuggestions(results: Array<out SentenceSuggestionsInfo>?) {
                         val flagged = mutableMapOf<Int, MutableList<String>>()
                         results?.forEachIndexed { idx, sentenceInfo ->
-                            if (idx >= tokensToCheck.size || sentenceInfo == null) return@forEachIndexed
+                            if (idx >= tokensToCheck.size) return@forEachIndexed
                             val wordIndex = tokensToCheck[idx].first
                             for (i in 0 until sentenceInfo.suggestionsCount) {
                                 val info = sentenceInfo.getSuggestionsInfoAt(i) ?: continue

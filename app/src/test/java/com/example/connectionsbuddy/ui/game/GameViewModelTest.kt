@@ -121,4 +121,30 @@ class GameViewModelTest {
         assertEquals(WordColor.GREEN, viewModel.words.find { it.id == 0 }?.color)
         assertEquals(WordColor.YELLOW, viewModel.words.find { it.id == 12 }?.color)
     }
+
+    @Test
+    fun testImagePath_preservedAcrossColorSwapAndClear() {
+        val imageVm = GameViewModel(context)
+        val words = List(16) { if (it < 4) "" else "Word $it" }
+        val images = List(16) { if (it < 4) "/tmp/cell_$it.png" else null }
+        imageVm.initialize(words, images)
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (!imageVm.hasInitialized && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertTrue(imageVm.hasInitialized)
+
+        (0..3).forEach { imageVm.updateWordColor(it, WordColor.PURPLE) }
+        (4..7).forEach { imageVm.updateWordColor(it, WordColor.BLUE) }
+        imageVm.swapRows(draggedIndex = 0, targetIndex = 1)
+
+        val tile0 = imageVm.words.find { it.id == 0 }
+        assertEquals("/tmp/cell_0.png", tile0?.imagePath)
+        assertEquals(WordColor.BLUE, tile0?.color)
+
+        imageVm.clearBoard()
+        assertEquals("/tmp/cell_0.png", imageVm.words.find { it.id == 0 }?.imagePath)
+        assertEquals(WordColor.NONE, imageVm.words.find { it.id == 0 }?.color)
+    }
 }

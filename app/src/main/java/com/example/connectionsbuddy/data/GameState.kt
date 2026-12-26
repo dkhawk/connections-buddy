@@ -13,5 +13,6 @@ data class GameState(
 data class SavedWord(
     val id: Int,
     val text: String,
-    val color: WordColor
+    val color: WordColor,
+    val imagePath: String? = null
 )

@@ -66,6 +66,7 @@ import com.example.connectionsbuddy.data.gameStateStore
 import com.example.connectionsbuddy.ocr.OcrExtractor
 import com.example.connectionsbuddy.ui.calibration.CalibrationScreen
 import com.example.connectionsbuddy.ui.game.GameScreen
+import com.example.connectionsbuddy.ui.home.HomeScreen
 import com.example.connectionsbuddy.ui.ocr.ManualEditScreen
 import com.example.connectionsbuddy.ui.ocr.OcrReviewScreen
 import com.example.connectionsbuddy.ui.theme.ConnectionsBuddyTheme
@@ -94,6 +95,8 @@ class MainActivity : ComponentActivity() {
                 
                 var currentImageUri by remember { mutableStateOf(imageUri) }
                 var croppedImageUri by remember { mutableStateOf<Uri?>(null) }
+                var cellImagePaths by remember { mutableStateOf<List<String>>(emptyList()) }
+                var selectedGameImagePaths by remember { mutableStateOf<List<String?>>(emptyList()) }
                 var showCalibration by remember { mutableStateOf(currentImageUri != null) }
                 var extractedWords by remember { mutableStateOf<List<String>?>(null) }
                 var isExtracting by remember { mutableStateOf(false) }
@@ -173,74 +176,63 @@ class MainActivity : ComponentActivity() {
                 ) { innerPadding ->
                     NavHost(navController = navController, startDestination = "home") {
                         composable("home") {
-                            Scaffold(
-                                topBar = {
-                                    TopAppBar(
-                                        title = { Text("Connections Buddy") },
-                                        actions = {
-                                            IconButton(onClick = { showSettings = true }) {
-                                                Icon(Icons.Default.Settings, contentDescription = "Settings")
-                                            }
+                            val photoPickerLauncher = rememberLauncherForActivityResult(
+                                contract = ActivityResultContracts.PickVisualMedia(),
+                                onResult = { uri ->
+                                    if (uri != null) {
+                                        currentImageUri = uri
+                                        croppedImageUri = null
+                                        cellImagePaths = emptyList()
+                                        selectedGameImagePaths = emptyList()
+                                        extractedWords = null
+                                        navController.navigate("calibrate")
+                                    }
+                                }
+                            )
+                            val lastGameExists = initialGameState?.words?.isNotEmpty() == true
+
+                            when {
+                                currentImageUri == null -> {
+                                    HomeScreen(
+                                        hasPreviousGame = lastGameExists,
+                                        onOpenImage = {
+                                            photoPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        },
+                                        onResumeGame = {
+                                            navController.navigate("game/")
+                                        },
+                                        onOpenSettings = {
+                                            showSettings = true
                                         }
                                     )
                                 }
-                            ) { homePadding ->
-                                Box(modifier = Modifier.fillMaxSize().padding(homePadding)) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(16.dp)
-                                            .verticalScroll(rememberScrollState()),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
+                                isExtracting -> {
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        if (currentImageUri == null) {
-                                            Text("Please share a Connections screenshot to this app.")
-                                            Spacer(modifier = Modifier.height(16.dp))
-                                            val photoPickerLauncher = rememberLauncherForActivityResult(
-                                                contract = ActivityResultContracts.PickVisualMedia(),
-                                                onResult = { uri ->
-                                                    if (uri != null) {
-                                                        currentImageUri = uri
-                                                        croppedImageUri = null
-                                                        extractedWords = null
-                                                        navController.navigate("calibrate")
-                                                    }
-                                                }
-                                            )
-                                            Button(onClick = {
-                                                photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                            }) {
-                                                Text("Load Image")
-                                            }
-                                            
-                                            val lastGameExists = initialGameState?.words?.isNotEmpty() == true
-                                            if (lastGameExists) {
-                                                Spacer(modifier = Modifier.height(16.dp))
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        navController.navigate("game/")
-                                                    },
-                                                    modifier = Modifier
-                                                        .fillMaxWidth(0.8f)
-                                                        .height(56.dp)
-                                                ) {
-                                                    Text("Resume Previous Game")
-                                                }
-                                            }
-                                        } else if (isExtracting) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                             CircularProgressIndicator()
                                             Text("Extracting words...", modifier = Modifier.padding(top = 16.dp))
-                                        } else if (extractedWords != null) {
-                                            LaunchedEffect(Unit) {
-                                                navController.navigate("review_ocr/${Uri.encode(extractedWords!!.joinToString("___"))}")
-                                            }
-                                        } else {
-                                            LaunchedEffect(currentImageUri) {
-                                                navController.navigate("calibrate")
-                                            }
-                                            Text("Loading...")
                                         }
+                                    }
+                                }
+                                extractedWords != null -> {
+                                    LaunchedEffect(Unit) {
+                                        navController.navigate("review_ocr/${Uri.encode(extractedWords!!.joinToString("___"))}")
+                                    }
+                                }
+                                else -> {
+                                    LaunchedEffect(currentImageUri) {
+                                        navController.navigate("calibrate")
+                                    }
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("Loading...")
                                     }
                                 }
                             }
@@ -266,6 +258,11 @@ class MainActivity : ComponentActivity() {
                                             val extractor = OcrExtractor(context)
                                             val croppedUri = extractor.cropAndSaveImage(uri, newData) ?: uri
                                             croppedImageUri = croppedUri // Save cropped version separately
+                                            val slicedCells = extractor.sliceGridCells(croppedUri)
+                                            cellImagePaths = slicedCells
+                                            selectedGameImagePaths = emptyList()
+                                            val savedGameImagePaths = initialGameState?.words?.mapNotNull { it.imagePath }.orEmpty()
+                                            extractor.cleanupUnusedCellDirectories(slicedCells + savedGameImagePaths)
                                             
                                             val result = if (newData.ocrMode == "GEMINI") {
                                                 extractor.extractWordsGemini(croppedUri, newData.geminiApiKey)
@@ -286,6 +283,8 @@ class MainActivity : ComponentActivity() {
                                         // Clear image and go back to home
                                         currentImageUri = null
                                         croppedImageUri = null
+                                        cellImagePaths = emptyList()
+                                        selectedGameImagePaths = emptyList()
                                         extractedWords = null
                                         navController.popBackStack("home", inclusive = false)
                                     }
@@ -306,6 +305,7 @@ class MainActivity : ComponentActivity() {
                                 words = wordsList,
                                 imageUri = croppedImageUri ?: currentImageUri,
                                 initialCalibrationData = initialData ?: CalibrationData(),
+                                cellImagePaths = cellImagePaths,
                                 isExtracting = isExtracting,
                                 onBack = { navController.popBackStack() },
                                 onRetryWithGemini = { updatedImageUri, updatedCalibrationData ->
@@ -329,10 +329,12 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onEditWords = { currentWords ->
+                                onEditWords = { currentWords, activeImages ->
+                                    selectedGameImagePaths = activeImages
                                     navController.navigate("edit_words/${Uri.encode(currentWords.joinToString("___"))}")
                                 },
-                                onContinueToGame = { finalWords ->
+                                onContinueToGame = { finalWords, activeImages ->
+                                    selectedGameImagePaths = activeImages
                                     navController.navigate("game/${Uri.encode(finalWords.joinToString("___"))}")
                                 }
                             )
@@ -370,6 +372,7 @@ class MainActivity : ComponentActivity() {
                             val wordsList = if (wordsArg != null && wordsArg.isNotEmpty()) Uri.decode(wordsArg).split("___") else emptyList()
                             GameScreen(
                                 extractedWords = wordsList,
+                                extractedImagePaths = selectedGameImagePaths,
                                 onBack = { navController.popBackStack() }
                             )
                         }

@@ -25,7 +25,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import coil.compose.AsyncImage
+import java.io.File
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -86,22 +89,37 @@ enum class WordColor(val color: Color) {
             YELLOW -> 4
             NONE -> 5
         }
+
+    val accentColor: Color
+        get() = when (this) {
+            PURPLE -> Color(0xFF8B52C6)
+            BLUE -> Color(0xFF2B8CC4)
+            GREEN -> Color(0xFF2F8F5B)
+            YELLOW -> Color(0xFFC98A1A)
+            NONE -> Color(0xFF94A3B8)
+        }
 }
 
-data class GameWord(val id: Int, val text: String, var color: WordColor = WordColor.NONE)
+data class GameWord(
+    val id: Int,
+    val text: String,
+    var color: WordColor = WordColor.NONE,
+    val imagePath: String? = null
+)
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun GameScreen(
     extractedWords: List<String>,
+    extractedImagePaths: List<String?> = emptyList(),
     onBack: () -> Unit = {},
     viewModel: GameViewModel = viewModel()
 ) {
     val context = LocalContext.current
     
     // Initialize exactly once
-    LaunchedEffect(extractedWords) {
-        viewModel.initialize(extractedWords)
+    LaunchedEffect(extractedWords, extractedImagePaths) {
+        viewModel.initialize(extractedWords, extractedImagePaths)
     }
 
     val sortedWordsByColor = viewModel.getSortedWords()
@@ -207,79 +225,31 @@ fun GameScreen(
         val configuration = LocalConfiguration.current
         val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-        if (isLandscape) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(start = 2.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Game Board
-                GameBoard(
-                    viewModel = viewModel,
-                    sortedWordsByColor = sortedWordsByColor,
-                    onEditWord = { word ->
-                        editWordText = word.text
-                        editingWordId = word.id
-                    },
-                    onSearchWord = { word ->
-                        val intent = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).apply {
-                            putExtra(android.app.SearchManager.QUERY, word.text)
-                        }
-                        context.startActivity(intent)
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-
-                // Vertical Color Sidebar
-                Column(
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .fillMaxHeight(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    ColorPicker(viewModel, vertical = true)
+        GameBoard(
+            viewModel = viewModel,
+            sortedWordsByColor = sortedWordsByColor,
+            onEditWord = { word ->
+                editWordText = word.text
+                editingWordId = word.id
+            },
+            onSearchWord = { word ->
+                if (word.imagePath == null && word.text.isNotBlank()) {
+                    val intent = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).apply {
+                        putExtra(android.app.SearchManager.QUERY, word.text)
+                    }
+                    context.startActivity(intent)
                 }
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(start = 2.dp, end = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Spacer(modifier = Modifier.height(16.dp))
-                // Main Game Area
-                GameBoard(
-                    viewModel = viewModel,
-                    sortedWordsByColor = sortedWordsByColor,
-                    onEditWord = { word ->
-                        editWordText = word.text
-                        editingWordId = word.id
-                    },
-                    onSearchWord = { word ->
-                        val intent = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).apply {
-                            putExtra(android.app.SearchManager.QUERY, word.text)
-                        }
-                        context.startActivity(intent)
-                    },
-                    modifier = Modifier.weight(1f)
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(
+                    start = 10.dp,
+                    end = 12.dp,
+                    top = if (isLandscape) 8.dp else 12.dp,
+                    bottom = if (isLandscape) 12.dp else 20.dp
                 )
-
-                // Bottom Color Picker
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    ColorPicker(viewModel, vertical = false)
-                }
-            }
-        }
+        )
     }
 }
 
@@ -305,7 +275,7 @@ private fun GameBoard(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(rowSpacing)
     ) {
-        viewModel.rowColors.forEachIndexed { rowIndex, _ ->
+        viewModel.rowColors.forEachIndexed { rowIndex, rowColor ->
             val isDragging = draggedIndex == rowIndex
             val siblingDisplacementTarget = computeRowDisplacement(
                 rowIndex = rowIndex,
@@ -346,6 +316,8 @@ private fun GameBoard(
             ) {
                 DragHandle(
                     rowIndex = rowIndex,
+                    rowColor = rowColor,
+                    isActiveColor = viewModel.activeColor == rowColor,
                     isDragging = isDragging,
                     rowSpacingPx = rowSpacingPx,
                     rowCount = rowCount,
@@ -377,6 +349,8 @@ private fun GameBoard(
 @Composable
 fun DragHandle(
     rowIndex: Int,
+    rowColor: WordColor,
+    isActiveColor: Boolean,
     isDragging: Boolean,
     rowSpacingPx: Float,
     rowCount: Int,
@@ -385,15 +359,29 @@ fun DragHandle(
     val haptic = LocalHapticFeedback.current
     val currentRowSpacingPx by rememberUpdatedState(rowSpacingPx)
     val currentRowCount by rememberUpdatedState(rowCount)
-    val dotColor = if (isDragging) Color(0xFF6A9BF1) else Color(0xFF94A3B8)
+    val emphasized = isActiveColor || isDragging
+    val handleBg = if (emphasized) rowColor.color else rowColor.color.copy(alpha = 0.35f)
+    val borderColor = if (emphasized) rowColor.accentColor else rowColor.accentColor.copy(alpha = 0.35f)
+    val dotColor = if (emphasized) rowColor.accentColor else rowColor.accentColor.copy(alpha = 0.6f)
+    val borderWidth = if (emphasized) 2.5.dp else 1.dp
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .width(40.dp)
+            .width(44.dp)
             .fillMaxHeight()
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (isDragging) Color(0xFFE8F0FE) else Color.Transparent)
+            .padding(vertical = 2.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(handleBg)
+            .border(
+                width = borderWidth,
+                color = borderColor,
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable {
+                viewModel.activeColor = rowColor
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
             .pointerInput(rowIndex) {
                 var lastTargetIndex = rowIndex
                 detectVerticalDragGestures(
@@ -434,49 +422,11 @@ fun DragHandle(
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             repeat(3) {
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Box(modifier = Modifier.size(4.dp).background(dotColor, CircleShape))
-                    Box(modifier = Modifier.size(4.dp).background(dotColor, CircleShape))
+                    Box(modifier = Modifier.size(4.5.dp).background(dotColor, CircleShape))
+                    Box(modifier = Modifier.size(4.5.dp).background(dotColor, CircleShape))
                 }
             }
         }
-    }
-}
-
-@Composable
-fun ColorPicker(viewModel: GameViewModel, vertical: Boolean) {
-    val colorsToDisplay = listOf(WordColor.PURPLE, WordColor.BLUE, WordColor.GREEN, WordColor.YELLOW)
-    if (vertical) {
-        Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            colorsToDisplay.forEach { ColorCircle(color = it, viewModel = viewModel) }
-        }
-    } else {
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            colorsToDisplay.forEach { ColorCircle(color = it, viewModel = viewModel) }
-        }
-    }
-}
-
-@Composable
-fun ColorCircle(color: WordColor, viewModel: GameViewModel) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .clickable { viewModel.activeColor = color }
-    ) {
-        if (viewModel.activeColor == color) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .border(2.5.dp, Color(0xFF6A9BF1), CircleShape)
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .background(color.color, CircleShape)
-        )
     }
 }
 
@@ -490,6 +440,13 @@ fun WordCard(
     val borderColor = if (isUnassigned) Color(0xFFE8F1F8) else Color.Transparent
     val textColor = Color(0xFF1A365D)
 
+    val imageFile = word.imagePath?.let { File(it) }?.takeIf { it.exists() }
+    val cardPadding = if (imageFile != null) {
+        if (isUnassigned) 2.dp else 7.dp
+    } else {
+        4.dp
+    }
+
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
@@ -498,19 +455,30 @@ fun WordCard(
                 if (isUnassigned) Modifier.border(1.5.dp, borderColor, RoundedCornerShape(12.dp))
                 else Modifier
             )
-            .padding(4.dp),
+            .padding(cardPadding),
         contentAlignment = Alignment.Center
     ) {
-        AutoFittingWordText(
-            text = word.text,
-            color = textColor,
-            style = MaterialTheme.typography.bodyLarge.copy(
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.sp
-            ),
-            maxFontSize = 22.sp,
-            minFontSize = 10.sp
-        )
+        if (imageFile != null) {
+            AsyncImage(
+                model = imageFile,
+                contentDescription = word.text.ifBlank { "Puzzle tile image" },
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(8.dp))
+            )
+        } else {
+            AutoFittingWordText(
+                text = word.text,
+                color = textColor,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.sp
+                ),
+                maxFontSize = 22.sp,
+                minFontSize = 10.sp
+            )
+        }
     }
 }
 
