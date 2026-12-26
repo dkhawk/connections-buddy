@@ -42,6 +42,8 @@ Releases are managed with [Release Please](https://github.com/googleapis/release
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/) (`fix:`, `feat:`, `feat!:`).
 - `versionCode` is derived automatically from `versionName` (`major * 10000 + minor * 100 + patch`, e.g., `1.0.0` → `10000`).
-- Merging a Release Please PR tags the release, updates `CHANGELOG.md`, builds the `.aab`, attaches it to the GitHub Release, and uploads to the configured Google Play beta track when signing and Play Console secrets are set.
+- Merging a Release Please PR tags the release, updates `CHANGELOG.md`, builds the signed `.aab` and `.apk`, attaches both to the GitHub Release, and uploads the `.aab` to the configured Google Play beta track when Play Console secrets are set.
+
+To sideload directly on an Android phone from GitHub Releases, download **`connections-buddy-<version>.apk`** (`.aab` is for Google Play only).
 
 See [PLAY_STORE_CHECKLIST.md](PLAY_STORE_CHECKLIST.md) for signing, GitHub secrets, beta group setup, and store listing details.

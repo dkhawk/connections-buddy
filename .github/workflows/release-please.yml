@@ -79,17 +79,18 @@ jobs:
           keyPassword=$UPLOAD_KEY_PASSWORD
           EOF
 
-      - name: Test and build release AAB
-        run: ./gradlew :app:testDebugUnitTest :app:bundleRelease
+      - name: Test and build release AAB and APK
+        run: ./gradlew :app:testDebugUnitTest :app:bundleRelease :app:assembleRelease
 
-      - name: Attach AAB to GitHub Release
+      - name: Attach AAB and APK to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.release-please.outputs.tag_name }}
           VERSION: ${{ needs.release-please.outputs.version }}
         run: |
           cp app/build/outputs/bundle/release/app-release.aab "connections-buddy-${VERSION}.aab"
-          gh release upload "$TAG" "connections-buddy-${VERSION}.aab" --clobber
+          cp app/build/outputs/apk/release/app-release.apk "connections-buddy-${VERSION}.apk"
+          gh release upload "$TAG" "connections-buddy-${VERSION}.aab" "connections-buddy-${VERSION}.apk" --clobber
 
       - name: Upload signed AAB to Google Play beta track
         if: steps.secrets.outputs.has_signing == 'true' && steps.secrets.outputs.has_play_key == 'true'
