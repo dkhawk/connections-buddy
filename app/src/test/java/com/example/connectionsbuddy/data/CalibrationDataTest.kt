@@ -1,6 +1,5 @@
 package com.example.connectionsbuddy.data
 
-import com.squareup.moshi.Moshi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -31,7 +30,6 @@ class CalibrationDataTest {
 
         assertEquals(portraitRegion, data.getCropRegionForSize(1080, 2424))
         assertEquals(unfoldedRegion, data.getCropRegionForSize(2076, 2152))
-        // Alternating back and forth always resolves identically
         assertEquals(portraitRegion, data.getCropRegionForSize(1080, 2424))
         assertEquals(unfoldedRegion, data.getCropRegionForSize(2076, 2152))
     }
@@ -45,10 +43,9 @@ class CalibrationDataTest {
         // 342x768 is a scaled copy of 1080x2424 (~0.05% aspect ratio diff)
         assertEquals(portraitRegion, data.getCropRegionForSize(342, 768))
 
-        // 2152x2076 (rotated unfolded) differs by >7% and falls back to legacy/default rather than unfolded portrait
+        // 2152x2076 (rotated unfolded) differs by >7%
         val rotatedMatch = data.profiles[CalibrationData.profileKey(2152, 2076)]
         assertEquals(null, rotatedMatch)
-        // Updating 2152x2076 does not disturb 1080x2424 or 2076x2152
         val rotatedRegion = CropRegion(0.15f, 0.70f, 0.20f, 0.80f)
         val updated = data.withCropRegionForSize(2152, 2076, rotatedRegion)
         assertEquals(portraitRegion, updated.getCropRegionForSize(1080, 2424))
@@ -57,9 +54,8 @@ class CalibrationDataTest {
     }
 
     @Test
-    fun serializer_readsLegacyJsonWithoutProfilesAndRoundTripsProfiles() = runTest {
-        val moshi = Moshi.Builder().build()
-        val serializer = CalibrationDataSerializer(moshi)
+    fun serializer_readsLegacyJsonWithRemovedFieldsAndRoundTripsProfiles() = runTest {
+        val serializer = CalibrationDataSerializer(AppJson)
 
         val legacyJson = """
             {"topRatio":0.17,"bottomRatio":0.60,"leftRatio":0.02,"rightRatio":0.98,"ocrMode":"LOCAL","geminiApiKey":""}

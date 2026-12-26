@@ -14,8 +14,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,13 +27,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import coil.compose.AsyncImage
-import java.io.File
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.zIndex
-import android.content.res.Configuration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -47,7 +42,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.connectionsbuddy.ui.components.AutoFittingWordText
 import com.example.connectionsbuddy.ui.theme.ConnectionsBuddyTheme
-import com.squareup.moshi.JsonClass
+import kotlinx.serialization.Serializable
 import kotlin.math.roundToInt
 
 internal fun computeDragTargetIndex(
@@ -75,7 +70,7 @@ internal fun computeRowDisplacement(
     }
 }
 
-@JsonClass(generateAdapter = false)
+@Serializable
 enum class WordColor(val color: Color) {
     NONE(Color(0xFFFFFFFF)),
     PURPLE(Color(0xFFD7B4F3)),
@@ -113,12 +108,11 @@ data class GameWord(
 @Composable
 fun GameScreen(
     extractedWords: List<String>,
+    viewModel: GameViewModel,
     extractedImagePaths: List<String?> = emptyList(),
-    onBack: () -> Unit = {},
-    viewModel: GameViewModel = viewModel()
+    onSearchWord: (String) -> Unit = {},
+    onBack: () -> Unit = {}
 ) {
-    val context = LocalContext.current
-    
     // Initialize exactly once
     LaunchedEffect(extractedWords, extractedImagePaths) {
         viewModel.initialize(extractedWords, extractedImagePaths)
@@ -203,7 +197,7 @@ fun GameScreen(
                     TextButton(onClick = onBack) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Default.ArrowBack,
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "Back",
                                 modifier = Modifier.size(20.dp),
                                 tint = Color(0xFF6A9BF1)
@@ -224,34 +218,35 @@ fun GameScreen(
             )
         }
     ) { innerPadding ->
-        val configuration = LocalConfiguration.current
-        val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-
-        GameBoard(
-            viewModel = viewModel,
-            sortedWordsByColor = sortedWordsByColor,
-            onEditWord = { word ->
-                editWordText = word.text
-                editingWordId = word.id
-            },
-            onSearchWord = { word ->
-                if (word.imagePath == null && word.text.isNotBlank()) {
-                    val intent = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).apply {
-                        putExtra(android.app.SearchManager.QUERY, word.text)
-                    }
-                    context.startActivity(intent)
-                }
-            },
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(
-                    start = 10.dp,
-                    end = 12.dp,
-                    top = if (isLandscape) 8.dp else 12.dp,
-                    bottom = if (isLandscape) 12.dp else 20.dp
-                )
-        )
+        ) {
+            val isLandscape = maxWidth > maxHeight
+
+            GameBoard(
+                viewModel = viewModel,
+                sortedWordsByColor = sortedWordsByColor,
+                onEditWord = { word ->
+                    editWordText = word.text
+                    editingWordId = word.id
+                },
+                onSearchWord = { word ->
+                    if (word.imagePath == null && word.text.isNotBlank()) {
+                        onSearchWord(word.text)
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        start = 10.dp,
+                        end = 12.dp,
+                        top = if (isLandscape) 8.dp else 12.dp,
+                        bottom = if (isLandscape) 12.dp else 20.dp
+                    )
+            )
+        }
     }
 }
 
@@ -442,8 +437,8 @@ fun WordCard(
     val borderColor = if (isUnassigned) Color(0xFFE8F1F8) else Color.Transparent
     val textColor = Color(0xFF1A365D)
 
-    val imageFile = word.imagePath?.let { File(it) }?.takeIf { it.exists() }
-    val cardPadding = if (imageFile != null) {
+    val imageRef = word.imagePath?.takeIf { it.isNotBlank() }
+    val cardPadding = if (imageRef != null) {
         if (isUnassigned) 2.dp else 7.dp
     } else {
         4.dp
@@ -460,9 +455,9 @@ fun WordCard(
             .padding(cardPadding),
         contentAlignment = Alignment.Center
     ) {
-        if (imageFile != null) {
+        if (imageRef != null) {
             AsyncImage(
-                model = imageFile,
+                model = imageRef,
                 contentDescription = word.text.ifBlank { "Puzzle tile image" },
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
@@ -488,8 +483,15 @@ fun WordCard(
 @Composable
 fun GameScreenPreview() {
     ConnectionsBuddyTheme {
+        val fakeRepo = object : com.example.connectionsbuddy.platform.StateRepository {
+            override val calibrationData = kotlinx.coroutines.flow.emptyFlow<com.example.connectionsbuddy.data.CalibrationData>()
+            override val gameState = kotlinx.coroutines.flow.emptyFlow<com.example.connectionsbuddy.data.GameState>()
+            override suspend fun updateCalibration(transform: (com.example.connectionsbuddy.data.CalibrationData) -> com.example.connectionsbuddy.data.CalibrationData) = transform(com.example.connectionsbuddy.data.CalibrationData())
+            override suspend fun saveGameState(state: com.example.connectionsbuddy.data.GameState) = Unit
+        }
         GameScreen(
-            List(16) { "WORD ${it + 1}" }
+            extractedWords = List(16) { "WORD ${it + 1}" },
+            viewModel = GameViewModel(fakeRepo)
         )
     }
 }

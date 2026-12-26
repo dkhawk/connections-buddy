@@ -1,11 +1,11 @@
 package com.example.connectionsbuddy.ocr
 
+import com.example.connectionsbuddy.data.AppJson
 import com.example.connectionsbuddy.data.GameState
 import com.example.connectionsbuddy.data.GameStateSerializer
 import com.example.connectionsbuddy.data.SavedWord
 import com.example.connectionsbuddy.ui.game.WordColor
 import com.example.connectionsbuddy.ui.ocr.shouldUseImageByDefault
-import com.squareup.moshi.Moshi
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,8 +32,7 @@ class ImageTileTest {
 
     @Test
     fun gameStateSerializer_handlesLegacyJsonAndRoundTripsImagePath() = runTest {
-        val moshi = Moshi.Builder().build()
-        val serializer = GameStateSerializer(moshi)
+        val serializer = GameStateSerializer(AppJson)
 
         val legacyJson = """{"words":[{"id":0,"text":"SANTA","color":"NONE"}]}"""
         val loaded = serializer.readFrom(ByteArrayInputStream(legacyJson.toByteArray()))
@@ -58,8 +57,6 @@ class ImageTileTest {
 
     @Test
     fun sortCellTextBoxes_preservesTopToBottomOrderForTightlyStackedCenteredWords() {
-        // Wider bottom word "STRIPES" has a smaller left X than centered "ZEBRA",
-        // and the vertical gap is small (< cellHeight / 4) like real NYT Connections tiles.
         val boxes = listOf(
             OcrTextBox("STRIPES", left = 20, top = 128, right = 180, bottom = 158),
             OcrTextBox("ZEBRA", left = 45, top = 92, right = 155, bottom = 122)
@@ -76,5 +73,21 @@ class ImageTileTest {
             OcrTextBox("ONE", left = 65, top = 50, right = 135, bottom = 75)
         )
         assertEquals(listOf("ONE", "TWO", "THREE", "FOUR"), sortCellTextBoxes(boxes))
+    }
+
+    @Test
+    fun assembleGridWords_placesTokensInRowMajorOrder() {
+        val boxes = listOf(
+            OcrTextBox("STRIPES", left = 20, top = 360, right = 180, bottom = 385),
+            OcrTextBox("ZEBRA", left = 45, top = 325, right = 155, bottom = 350),
+            OcrTextBox("DNA", left = 640, top = 340, right = 760, bottom = 370),
+            OcrTextBox("LITTLE", left = 40, top = 140, right = 160, bottom = 170)
+        )
+        val grid = assembleGridWords(boxes, imageWidth = 800, imageHeight = 400)
+        assertEquals(16, grid.size)
+        assertEquals("LITTLE", grid[4])
+        assertEquals("ZEBRA STRIPES", grid[12])
+        assertEquals("DNA", grid[15])
+        assertEquals("", grid[0])
     }
 }

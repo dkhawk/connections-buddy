@@ -28,7 +28,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.connectionsbuddy.BuildConfig
 import com.example.connectionsbuddy.ui.theme.ConnectionsBuddyTheme
 
 private val HomeBg = Color(0xFFF7F9FA)
@@ -42,13 +41,19 @@ private val CardBorder = Color(0xFFE2E8F0)
 @Composable
 fun HomeScreen(
     hasPreviousGame: Boolean,
+    appVersion: String,
+    buildDate: String,
     onOpenImage: () -> Unit,
     onResumeGame: () -> Unit
 ) {
     var showHelpDialog by remember { mutableStateOf(false) }
 
     if (showHelpDialog) {
-        HelpTutorialDialog(onDismiss = { showHelpDialog = false })
+        HelpTutorialDialog(
+            appVersion = appVersion,
+            buildDate = buildDate,
+            onDismiss = { showHelpDialog = false }
+        )
     }
 
     Scaffold(
@@ -219,7 +224,7 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = "v${BuildConfig.VERSION_NAME} · ${BuildConfig.BUILD_DATE}",
+                    text = "v$appVersion · $buildDate",
                     style = MaterialTheme.typography.labelSmall.copy(
                         color = MutedText.copy(alpha = 0.8f)
                     ),
@@ -310,7 +315,11 @@ private fun ImportHintRow(
 }
 
 @Composable
-private fun HelpTutorialDialog(onDismiss: () -> Unit) {
+private fun HelpTutorialDialog(
+    appVersion: String,
+    buildDate: String,
+    onDismiss: () -> Unit
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color.White,
@@ -357,7 +366,7 @@ private fun HelpTutorialDialog(onDismiss: () -> Unit) {
                 )
                 HorizontalDivider(color = CardBorder)
                 Text(
-                    text = "Version ${BuildConfig.VERSION_NAME} · Built ${BuildConfig.BUILD_DATE}",
+                    text = "Version $appVersion · Built $buildDate",
                     style = MaterialTheme.typography.labelSmall.copy(color = MutedText),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
@@ -430,6 +439,8 @@ private fun HomeScreenPreview() {
     ConnectionsBuddyTheme {
         HomeScreen(
             hasPreviousGame = true,
+            appVersion = "1.1.0",
+            buildDate = "Dec 26, 2026",
             onOpenImage = {},
             onResumeGame = {}
         )

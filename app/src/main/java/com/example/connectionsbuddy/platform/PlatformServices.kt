@@ -1,0 +1,57 @@
+package com.example.connectionsbuddy.platform
+
+import com.example.connectionsbuddy.data.CalibrationData
+import com.example.connectionsbuddy.data.GameState
+import kotlinx.coroutines.flow.Flow
+
+data class ImageDimensions(
+    val width: Int,
+    val height: Int
+)
+
+data class WordValidationIssue(
+    val index: Int,
+    val originalWord: String,
+    val suggestions: List<String>
+)
+
+/**
+ * Platform-specific OCR and image slicing boundary (ML Kit + Bitmap on Android,
+ * Vision + UIImage/CGImage on iOS).
+ */
+interface OcrEngine {
+    suspend fun getImageDimensions(imageRef: String): ImageDimensions?
+    suspend fun cropAndSaveImage(imageRef: String, calibrationData: CalibrationData): String?
+    suspend fun sliceGridCells(croppedImageRef: String): List<String>
+    suspend fun cleanupUnusedCellDirectories(keepPaths: Collection<String>)
+    suspend fun extractWords(croppedImageRef: String): List<String>
+}
+
+/**
+ * Platform-specific offline spell-checker boundary (`SpellCheckerSession` on Android,
+ * `UITextChecker` on iOS).
+ */
+interface WordChecker {
+    suspend fun validateWords(
+        words: List<String>,
+        skipIndices: Set<Int> = emptySet()
+    ): Map<Int, WordValidationIssue>
+}
+
+/**
+ * Platform-specific persistence boundary (DataStore on Android, JSON files or Multiplatform
+ * DataStore on iOS/Desktop/Web).
+ */
+interface StateRepository {
+    val calibrationData: Flow<CalibrationData>
+    val gameState: Flow<GameState>
+    suspend fun updateCalibration(transform: (CalibrationData) -> CalibrationData): CalibrationData
+    suspend fun saveGameState(state: GameState)
+}
+
+/**
+ * Platform-specific external navigation actions (Intent on Android, `UIApplication.openURL` on iOS).
+ */
+interface ExternalActions {
+    fun openWebSearch(query: String)
+}

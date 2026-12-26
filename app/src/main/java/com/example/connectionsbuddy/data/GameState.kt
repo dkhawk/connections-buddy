@@ -1,15 +1,14 @@
 package com.example.connectionsbuddy.data
 
 import com.example.connectionsbuddy.ui.game.WordColor
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.JsonClass
-
-@JsonClass(generateAdapter = true)
+@Serializable
 data class GameState(
     val words: List<SavedWord> = emptyList()
 )
 
-@JsonClass(generateAdapter = true)
+@Serializable
 data class SavedWord(
     val id: Int,
     val text: String,

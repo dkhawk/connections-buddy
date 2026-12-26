@@ -1,6 +1,5 @@
 package com.example.connectionsbuddy.ui.calibration
 
-import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -16,12 +15,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.connectionsbuddy.data.CalibrationData
 import com.example.connectionsbuddy.data.CropRegion
-import com.example.connectionsbuddy.ocr.OcrExtractor
+import com.example.connectionsbuddy.platform.ImageDimensions
 import kotlin.math.abs
 
 private enum class CropEdge {
@@ -31,30 +29,30 @@ private enum class CropEdge {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalibrationScreen(
-    imageUri: Uri,
+    imageRef: String,
     initialData: CalibrationData?,
+    onLoadDimensions: suspend (String) -> ImageDimensions?,
     onSave: (CropRegion, Int, Int) -> Unit,
     onCancel: () -> Unit
 ) {
-    val context = LocalContext.current
-    var imageDimensions by remember(imageUri) { mutableStateOf<Pair<Int, Int>?>(null) }
-    var imageAspectRatio by remember(imageUri) { mutableStateOf<Float?>(null) }
-    var hasAppliedInitialRegion by remember(imageUri) { mutableStateOf(false) }
+    var imageDimensions by remember(imageRef) { mutableStateOf<Pair<Int, Int>?>(null) }
+    var imageAspectRatio by remember(imageRef) { mutableStateOf<Float?>(null) }
+    var hasAppliedInitialRegion by remember(imageRef) { mutableStateOf(false) }
 
-    var topRatio by remember(imageUri) { mutableFloatStateOf(0.2f) }
-    var bottomRatio by remember(imageUri) { mutableFloatStateOf(0.8f) }
-    var leftRatio by remember(imageUri) { mutableFloatStateOf(0.1f) }
-    var rightRatio by remember(imageUri) { mutableFloatStateOf(0.9f) }
+    var topRatio by remember(imageRef) { mutableFloatStateOf(0.2f) }
+    var bottomRatio by remember(imageRef) { mutableFloatStateOf(0.8f) }
+    var leftRatio by remember(imageRef) { mutableFloatStateOf(0.1f) }
+    var rightRatio by remember(imageRef) { mutableFloatStateOf(0.9f) }
 
-    LaunchedEffect(imageUri) {
-        val dims = OcrExtractor(context).getImageDimensions(imageUri)
-        if (dims != null && dims.first > 0 && dims.second > 0) {
-            imageDimensions = dims
-            imageAspectRatio = dims.first.toFloat() / dims.second.toFloat()
+    LaunchedEffect(imageRef) {
+        val dims = onLoadDimensions(imageRef)
+        if (dims != null && dims.width > 0 && dims.height > 0) {
+            imageDimensions = dims.width to dims.height
+            imageAspectRatio = dims.width.toFloat() / dims.height.toFloat()
         }
     }
 
-    LaunchedEffect(imageUri, initialData, imageDimensions) {
+    LaunchedEffect(imageRef, initialData, imageDimensions) {
         if (!hasAppliedInitialRegion && initialData != null && imageDimensions != null) {
             val (width, height) = imageDimensions!!
             val savedRegion = initialData.getCropRegionForSize(width, height)
@@ -124,7 +122,7 @@ fun CalibrationScreen(
                 }
             ) {
                 AsyncImage(
-                    model = imageUri,
+                    model = imageRef,
                     contentDescription = "Puzzle Screenshot",
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Fit,
@@ -146,7 +144,7 @@ fun CalibrationScreen(
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
-                            .pointerInput(imageUri) {
+                            .pointerInput(imageRef) {
                                 var activeEdges: Set<CropEdge> = emptySet()
                                 val minSpan = 0.05f
                                 val grabThreshold = 0.08f

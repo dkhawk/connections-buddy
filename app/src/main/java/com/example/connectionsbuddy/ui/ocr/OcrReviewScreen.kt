@@ -1,6 +1,5 @@
 package com.example.connectionsbuddy.ui.ocr
 
-import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,7 +25,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -34,11 +32,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.example.connectionsbuddy.ocr.WordValidationIssue
-import com.example.connectionsbuddy.ocr.WordValidator
+import com.example.connectionsbuddy.platform.WordValidationIssue
 import com.example.connectionsbuddy.ui.components.AutoFittingWordText
 import com.example.connectionsbuddy.ui.theme.ConnectionsBuddyTheme
-import java.io.File
 
 internal fun shouldUseImageByDefault(text: String, cellImagePath: String?): Boolean {
     if (cellImagePath.isNullOrBlank()) return false
@@ -52,14 +48,14 @@ internal fun shouldUseImageByDefault(text: String, cellImagePath: String?): Bool
 @Composable
 fun OcrReviewScreen(
     words: List<String>,
-    imageUri: Uri?,
+    imageRef: String?,
     cellImagePaths: List<String> = emptyList(),
     isExtracting: Boolean = false,
+    onValidateWords: suspend (List<String>, Set<Int>) -> Map<Int, WordValidationIssue> = { _, _ -> emptyMap() },
     onBack: () -> Unit = {},
     onEditWords: (List<String>, List<String?>) -> Unit,
     onContinueToGame: (List<String>, List<String?>) -> Unit
 ) {
-    val context = LocalContext.current
     val currentWords = remember(words) { mutableStateListOf<String>().apply { addAll(words) } }
     val useImageFlags = remember(words, cellImagePaths) {
         mutableStateListOf<Boolean>().apply {
@@ -90,14 +86,13 @@ fun OcrReviewScreen(
     }
 
     LaunchedEffect(wordsSnapshot, imageIndicesSnapshot) {
-        validationIssues = WordValidator.validateWords(context, wordsSnapshot, skipIndices = imageIndicesSnapshot)
+        validationIssues = onValidateWords(wordsSnapshot, imageIndicesSnapshot)
     }
 
     editingIndex?.let { index ->
         val issue = if (index in imageIndicesSnapshot) null else validationIssues[index]
         val cellPath = cellImagePaths.getOrNull(index)?.takeIf { it.isNotBlank() }
-        val cellFile = cellPath?.let { File(it) }?.takeIf { it.exists() }
-        val currentlyUsingImage = useImageFlags.getOrNull(index) == true && cellFile != null
+        val currentlyUsingImage = useImageFlags.getOrNull(index) == true && cellPath != null
 
         AlertDialog(
             onDismissRequest = { editingIndex = null },
@@ -116,7 +111,7 @@ fun OcrReviewScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (cellFile != null) {
+                    if (cellPath != null) {
                         Card(
                             modifier = Modifier.size(96.dp),
                             shape = RoundedCornerShape(10.dp),
@@ -124,7 +119,7 @@ fun OcrReviewScreen(
                             border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                         ) {
                             AsyncImage(
-                                model = cellFile,
+                                model = cellPath,
                                 contentDescription = "Cropped tile image",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier
@@ -286,9 +281,9 @@ fun OcrReviewScreen(
                             .clip(RoundedCornerShape(16.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (imageUri != null) {
+                        if (imageRef != null) {
                             AsyncImage(
-                                model = imageUri,
+                                model = imageRef,
                                 contentDescription = "Puzzle Screenshot",
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -334,8 +329,8 @@ fun OcrReviewScreen(
                             rowWords.forEachIndexed { colIdx, word ->
                                 val wordIndex = rowIdx * 4 + colIdx
                                 val isImageTile = wordIndex in imageIndicesSnapshot
-                                val cellFile = if (isImageTile) {
-                                    cellImagePaths.getOrNull(wordIndex)?.let { File(it) }?.takeIf { it.exists() }
+                                val cellPath = if (isImageTile) {
+                                    cellImagePaths.getOrNull(wordIndex)?.takeIf { it.isNotBlank() }
                                 } else {
                                     null
                                 }
@@ -366,9 +361,9 @@ fun OcrReviewScreen(
                                             .padding(horizontal = 4.dp, vertical = 4.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (cellFile != null) {
+                                        if (cellPath != null) {
                                             AsyncImage(
-                                                model = cellFile,
+                                                model = cellPath,
                                                 contentDescription = "Cropped tile image",
                                                 contentScale = ContentScale.Fit,
                                                 modifier = Modifier
@@ -538,7 +533,7 @@ fun OcrReviewScreenPreview() {
     ConnectionsBuddyTheme {
         OcrReviewScreen(
             words = List(16) { "WORD ${it + 1}" },
-            imageUri = null,
+            imageRef = null,
             onEditWords = { _, _ -> },
             onContinueToGame = { _, _ -> }
         )

@@ -1,9 +1,9 @@
 package com.example.connectionsbuddy.data
 
-import com.squareup.moshi.JsonClass
+import kotlinx.serialization.Serializable
 import kotlin.math.abs
 
-@JsonClass(generateAdapter = true)
+@Serializable
 data class CropRegion(
     val topRatio: Float = 0.2f,
     val bottomRatio: Float = 0.8f,
@@ -11,7 +11,7 @@ data class CropRegion(
     val rightRatio: Float = 0.9f
 )
 
-@JsonClass(generateAdapter = true)
+@Serializable
 data class CalibrationData(
     val topRatio: Float = 0.2f,
     val bottomRatio: Float = 0.8f,

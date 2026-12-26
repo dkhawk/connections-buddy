@@ -1,6 +1,5 @@
 package com.example.connectionsbuddy.ui.ocr
 
-import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,7 +25,7 @@ import com.example.connectionsbuddy.ui.theme.ConnectionsBuddyTheme
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ManualEditScreen(
-    imageUri: Uri,
+    imageRef: String,
     initialWords: List<String>,
     onSave: (List<String>) -> Unit,
     onCancel: () -> Unit
@@ -97,7 +96,7 @@ fun ManualEditScreen(
                     .background(MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 AsyncImage(
-                    model = imageUri,
+                    model = imageRef,
                     contentDescription = "Puzzle Screenshot",
                     modifier = Modifier
                         .fillMaxSize()
@@ -167,7 +166,7 @@ fun ManualEditScreen(
 fun ManualEditScreenPreview() {
     ConnectionsBuddyTheme {
         ManualEditScreen(
-            imageUri = Uri.EMPTY,
+            imageRef = "",
             initialWords = List(16) { "WORD ${it + 1}" },
             onSave = { _ -> },
             onCancel = { }

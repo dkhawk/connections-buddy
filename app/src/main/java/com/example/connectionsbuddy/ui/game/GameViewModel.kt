@@ -1,33 +1,37 @@
 package com.example.connectionsbuddy.ui.game
 
-import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.connectionsbuddy.data.GameState
 import com.example.connectionsbuddy.data.SavedWord
-import com.example.connectionsbuddy.data.gameStateStore
+import com.example.connectionsbuddy.platform.StateRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-class GameViewModel(application: Application) : AndroidViewModel(application) {
-    private val gameStateStore = application.gameStateStore
-    
+/**
+ * Shared, platform-independent game state holder ready for KMP `commonMain`.
+ */
+class GameViewModel(
+    private val repository: StateRepository
+) : ViewModel() {
+
     val words = mutableStateListOf<GameWord>().apply {
         repeat(16) { add(GameWord(it, "")) }
     }
-    
+
     var activeColor by mutableStateOf(WordColor.PURPLE)
     var hasInitialized by mutableStateOf(false)
-    
+
     // For drag and drop state
     var draggingRowIndex by mutableStateOf<Int?>(null)
     var dragOffsetY by mutableStateOf(0f)
     var measuredRowHeight by mutableStateOf(0f)
-    
+
     val rowColors = listOf(WordColor.PURPLE, WordColor.BLUE, WordColor.GREEN, WordColor.YELLOW)
 
     fun initialize(
@@ -35,10 +39,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         extractedImagePaths: List<String?> = emptyList()
     ) {
         if (hasInitialized) return
-        
+
         viewModelScope.launch {
-            val savedState = gameStateStore.data.first()
-            
+            val savedState = repository.gameState.first()
+
             if (extractedWords.isNotEmpty() || extractedImagePaths.any { !it.isNullOrBlank() }) {
                 // New extraction overrides store
                 words.clear()
@@ -57,13 +61,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 saveState()
             } else if (savedState.words.size == 16) {
-                // Load from DataStore
+                // Load from repository
                 words.clear()
                 savedState.words.forEach {
                     words.add(GameWord(it.id, it.text, it.color, it.imagePath))
                 }
             }
-            
+
             hasInitialized = true
         }
     }
@@ -73,8 +77,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val count = words.count { it.color == newColor }
             if (count >= 4) {
                 val word = words.find { it.id == wordId }
-                // If the word already has this color, we allow toggling it off (done below).
-                // If it's a different color or NONE, and we already have 4 of the new color, we block it.
                 if (word?.color != newColor) return
             }
         }
@@ -106,7 +108,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val colorIndices = (0..3).toMutableList()
         val movedIndex = colorIndices.removeAt(draggedIndex)
         colorIndices.add(targetIndex, movedIndex)
-        
+
         val newWords = words.map { word ->
             val colorIdx = rowColors.indexOf(word.color)
             if (colorIdx != -1) {
@@ -116,7 +118,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 word
             }
         }
-        
+
         words.clear()
         words.addAll(newWords)
         saveState()
@@ -125,7 +127,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private fun saveState() {
         viewModelScope.launch {
             val savedList = words.map { SavedWord(it.id, it.text, it.color, it.imagePath) }
-            gameStateStore.updateData { GameState(savedList) }
+            repository.saveGameState(GameState(savedList))
         }
     }
 
@@ -151,5 +153,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         return result.map { it ?: GameWord(-1, "", WordColor.NONE) }
+    }
+
+    companion object {
+        fun factory(repository: StateRepository): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    return GameViewModel(repository) as T
+                }
+            }
     }
 }
