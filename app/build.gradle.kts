@@ -16,7 +16,7 @@ val hasReleaseSigning = keystorePropertiesFile.exists() &&
     listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
         .all { !keystoreProperties.getProperty(it).isNullOrBlank() }
 
-val appVersionName = "1.0.0" // x-release-please-version
+val appVersionName = "1.0.1" // x-release-please-version
 val appVersionCode = (findProperty("versionCode") as String?)?.toIntOrNull() ?: run {
     val parts = appVersionName.substringBefore("-").split(".").map { it.toIntOrNull() ?: 0 }
     val major = parts.getOrElse(0) { 0 }
