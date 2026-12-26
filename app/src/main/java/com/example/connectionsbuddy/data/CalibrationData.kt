@@ -17,8 +17,6 @@ data class CalibrationData(
     val bottomRatio: Float = 0.8f,
     val leftRatio: Float = 0.1f,
     val rightRatio: Float = 0.9f,
-    val ocrMode: String = "LOCAL",
-    val geminiApiKey: String = "",
     val profiles: Map<String, CropRegion> = emptyMap()
 ) {
     /**
@@ -56,7 +54,7 @@ data class CalibrationData(
 
     /**
      * Returns a copy of this [CalibrationData] with [region] stored under the profile key for
-     * [width] x [height], preserving [ocrMode], [geminiApiKey], and all other saved profiles.
+     * [width] x [height], preserving all other saved profiles.
      */
     fun withCropRegionForSize(width: Int, height: Int, region: CropRegion): CalibrationData {
         if (width <= 0 || height <= 0) {

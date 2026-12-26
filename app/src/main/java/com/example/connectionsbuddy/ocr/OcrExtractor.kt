@@ -12,8 +12,6 @@ import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import kotlin.math.abs
 import com.example.connectionsbuddy.data.CalibrationData
-import com.google.ai.client.generativeai.GenerativeModel
-import com.google.ai.client.generativeai.type.content
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -333,37 +331,6 @@ class OcrExtractor(private val context: Context) {
         }
         
         words.take(16)
-    }
-
-    suspend fun extractWordsGemini(imageUri: Uri, geminiApiKey: String): Result<List<String>> = withContext(Dispatchers.IO) {
-        val croppedBitmap = loadBitmap(imageUri) ?: return@withContext Result.failure(Exception("Failed to load image."))
-        
-        val model = GenerativeModel(
-            modelName = "gemini-2.5-flash",
-            apiKey = geminiApiKey
-        )
-        
-        val promptText = "Extract the 16 words from this NYT Connections puzzle. Return ONLY the 16 words, comma-separated, in order from top-left to bottom-right. The extracted text should be real words. If you are unsure about a word or it is illegible, write [UNSURE]. Do not include any conversational text, markdown formatting, or extra spaces. Example output: WORD1,WORD2,[UNSURE],WORD4..."
-        
-        try {
-            val response = model.generateContent(
-                content {
-                    image(croppedBitmap)
-                    text(promptText)
-                }
-            )
-            val textOutput = response.text ?: ""
-            val rawWords = textOutput.split(",").map { it.trim() }
-            
-            val words = rawWords.toMutableList()
-            while (words.size < 16) {
-                words.add("")
-            }
-            Result.success(words.take(16))
-        } catch (e: Exception) {
-            Log.e("OcrExtractor", "Gemini extraction failed", e)
-            Result.failure(e)
-        }
     }
 
     private fun loadBitmap(uri: Uri): Bitmap? {

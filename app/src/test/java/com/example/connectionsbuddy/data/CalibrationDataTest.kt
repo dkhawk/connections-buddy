@@ -24,7 +24,7 @@ class CalibrationDataTest {
 
     @Test
     fun alternatePortraitAndUnfolded_preservesEachProfileIndependently() {
-        var data = CalibrationData(ocrMode = "GEMINI", geminiApiKey = "secret-key")
+        var data = CalibrationData()
 
         data = data.withCropRegionForSize(1080, 2424, portraitRegion)
         data = data.withCropRegionForSize(2076, 2152, unfoldedRegion)
@@ -34,9 +34,6 @@ class CalibrationDataTest {
         // Alternating back and forth always resolves identically
         assertEquals(portraitRegion, data.getCropRegionForSize(1080, 2424))
         assertEquals(unfoldedRegion, data.getCropRegionForSize(2076, 2152))
-        // Settings are preserved across profile saves
-        assertEquals("GEMINI", data.ocrMode)
-        assertEquals("secret-key", data.geminiApiKey)
     }
 
     @Test
@@ -65,11 +62,9 @@ class CalibrationDataTest {
         val serializer = CalibrationDataSerializer(moshi)
 
         val legacyJson = """
-            {"topRatio":0.17,"bottomRatio":0.60,"leftRatio":0.02,"rightRatio":0.98,"ocrMode":"GEMINI","geminiApiKey":"abc123"}
+            {"topRatio":0.17,"bottomRatio":0.60,"leftRatio":0.02,"rightRatio":0.98,"ocrMode":"LOCAL","geminiApiKey":""}
         """.trimIndent()
         val loaded = serializer.readFrom(ByteArrayInputStream(legacyJson.toByteArray()))
-        assertEquals("GEMINI", loaded.ocrMode)
-        assertEquals("abc123", loaded.geminiApiKey)
         assertEquals(portraitRegion, loaded.getCropRegionForSize(1080, 2424))
 
         val withProfiles = loaded
@@ -81,7 +76,5 @@ class CalibrationDataTest {
 
         assertEquals(portraitRegion, reloaded.getCropRegionForSize(1080, 2424))
         assertEquals(unfoldedRegion, reloaded.getCropRegionForSize(2076, 2152))
-        assertEquals("GEMINI", reloaded.ocrMode)
-        assertEquals("abc123", reloaded.geminiApiKey)
     }
 }

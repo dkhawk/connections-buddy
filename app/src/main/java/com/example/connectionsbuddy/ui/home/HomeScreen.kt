@@ -14,7 +14,6 @@ import androidx.compose.material.icons.outlined.DragIndicator
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Spellcheck
 import androidx.compose.material3.*
@@ -43,8 +42,7 @@ private val CardBorder = Color(0xFFE2E8F0)
 fun HomeScreen(
     hasPreviousGame: Boolean,
     onOpenImage: () -> Unit,
-    onResumeGame: () -> Unit,
-    onOpenSettings: () -> Unit
+    onResumeGame: () -> Unit
 ) {
     var showHelpDialog by remember { mutableStateOf(false) }
 
@@ -62,13 +60,6 @@ fun HomeScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
                             contentDescription = "How to use",
-                            tint = Navy
-                        )
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = "Settings",
                             tint = Navy
                         )
                     }
@@ -422,8 +413,7 @@ private fun HomeScreenPreview() {
         HomeScreen(
             hasPreviousGame = true,
             onOpenImage = {},
-            onResumeGame = {},
-            onOpenSettings = {}
+            onResumeGame = {}
         )
     }
 }

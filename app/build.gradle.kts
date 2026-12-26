@@ -16,6 +16,15 @@ val hasReleaseSigning = keystorePropertiesFile.exists() &&
     listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
         .all { !keystoreProperties.getProperty(it).isNullOrBlank() }
 
+val appVersionName = "1.0.0" // x-release-please-version
+val appVersionCode = (findProperty("versionCode") as String?)?.toIntOrNull() ?: run {
+    val parts = appVersionName.substringBefore("-").split(".").map { it.toIntOrNull() ?: 0 }
+    val major = parts.getOrElse(0) { 0 }
+    val minor = parts.getOrElse(1) { 0 }
+    val patch = parts.getOrElse(2) { 0 }
+    major * 10000 + minor * 100 + patch
+}
+
 android {
     namespace = "com.example.connectionsbuddy"
     compileSdk {
@@ -28,8 +37,8 @@ android {
         applicationId = "com.sphericalchickens.connectionsbuddy"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -87,7 +96,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.moshi.kotlin)
     implementation(libs.androidx.datastore)
-    implementation(libs.generativeai)
     implementation(libs.material)
     implementation(libs.play.services.mlkit.text.recognition)
     implementation(libs.androidx.exifinterface)

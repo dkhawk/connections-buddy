@@ -1,11 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <!-- Exclude calibration.json because it may contain a user-supplied Gemini API key. -->
-        <exclude domain="file" path="datastore/calibration.json" />
     </cloud-backup>
     <device-transfer>
-        <!-- Exclude calibration.json because it may contain a user-supplied Gemini API key. -->
-        <exclude domain="file" path="datastore/calibration.json" />
     </device-transfer>
 </data-extraction-rules>

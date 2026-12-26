@@ -1,5 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!-- Exclude calibration.json because it may contain a user-supplied Gemini API key. -->
-    <exclude domain="file" path="datastore/calibration.json" />
 </full-backup-content>

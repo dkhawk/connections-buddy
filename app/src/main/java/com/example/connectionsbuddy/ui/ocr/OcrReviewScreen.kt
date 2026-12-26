@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
@@ -33,7 +34,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.example.connectionsbuddy.data.CalibrationData
 import com.example.connectionsbuddy.ocr.WordValidationIssue
 import com.example.connectionsbuddy.ocr.WordValidator
 import com.example.connectionsbuddy.ui.components.AutoFittingWordText
@@ -53,11 +53,9 @@ internal fun shouldUseImageByDefault(text: String, cellImagePath: String?): Bool
 fun OcrReviewScreen(
     words: List<String>,
     imageUri: Uri?,
-    initialCalibrationData: CalibrationData,
     cellImagePaths: List<String> = emptyList(),
     isExtracting: Boolean = false,
     onBack: () -> Unit = {},
-    onRetryWithGemini: (Uri, CalibrationData) -> Unit,
     onEditWords: (List<String>, List<String?>) -> Unit,
     onContinueToGame: (List<String>, List<String?>) -> Unit
 ) {
@@ -461,13 +459,9 @@ fun OcrReviewScreen(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Retry OCR Button
+                    // Edit All Words Button
                     OutlinedButton(
-                        onClick = {
-                            if (imageUri != null) {
-                                onRetryWithGemini(imageUri, initialCalibrationData)
-                            }
-                        },
+                        onClick = { onEditWords(currentWords.toList(), activeImagePaths()) },
                         modifier = Modifier
                             .weight(1f)
                             .height(72.dp),
@@ -478,9 +472,9 @@ fun OcrReviewScreen(
                         border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Retry OCR", fontWeight = FontWeight.Bold)
+                            Text("Edit All", fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -545,8 +539,6 @@ fun OcrReviewScreenPreview() {
         OcrReviewScreen(
             words = List(16) { "WORD ${it + 1}" },
             imageUri = null,
-            initialCalibrationData = CalibrationData(),
-            onRetryWithGemini = { _, _ -> },
             onEditWords = { _, _ -> },
             onContinueToGame = { _, _ -> }
         )
