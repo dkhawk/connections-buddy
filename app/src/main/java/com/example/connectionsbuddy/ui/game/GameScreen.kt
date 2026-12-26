@@ -1,12 +1,16 @@
 package com.example.connectionsbuddy.ui.game
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -19,10 +23,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
 import android.content.res.Configuration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -34,7 +42,34 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.connectionsbuddy.ui.components.AutoFittingWordText
 import com.example.connectionsbuddy.ui.theme.ConnectionsBuddyTheme
+import kotlin.math.roundToInt
+
+internal fun computeDragTargetIndex(
+    draggedIndex: Int,
+    dragOffsetY: Float,
+    rowStepPx: Float,
+    rowCount: Int = 4
+): Int {
+    if (rowStepPx <= 0f || rowCount <= 1) return draggedIndex
+    val offsetRows = (dragOffsetY / rowStepPx).roundToInt()
+    return (draggedIndex + offsetRows).coerceIn(0, rowCount - 1)
+}
+
+internal fun computeRowDisplacement(
+    rowIndex: Int,
+    draggedIndex: Int?,
+    targetIndex: Int?,
+    rowStepPx: Float
+): Float {
+    if (draggedIndex == null || targetIndex == null || rowIndex == draggedIndex) return 0f
+    return when {
+        draggedIndex < targetIndex && rowIndex in (draggedIndex + 1)..targetIndex -> -rowStepPx
+        draggedIndex > targetIndex && rowIndex in targetIndex until draggedIndex -> rowStepPx
+        else -> 0f
+    }
+}
 
 enum class WordColor(val color: Color) {
     NONE(Color(0xFFFFFFFF)),
@@ -177,62 +212,25 @@ fun GameScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    .padding(start = 2.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Game Board
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    viewModel.rowColors.forEachIndexed { rowIndex, _ ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .onGloballyPositioned { coords ->
-                                    if (rowIndex == 0) {
-                                        viewModel.measuredRowHeight = coords.size.height.toFloat()
-                                    }
-                                }
-                                .graphicsLayer {
-                                    if (viewModel.draggingRowIndex == rowIndex) {
-                                        translationY = viewModel.dragOffsetY
-                                    }
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            DragHandle(rowIndex, viewModel)
-
-                            val rowWords = sortedWordsByColor.chunked(4).getOrNull(rowIndex) ?: emptyList()
-                            rowWords.forEach { word ->
-                                WordCard(
-                                    word = word,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .combinedClickable(
-                                            onClick = {
-                                                val newColor = if (word.color == viewModel.activeColor) WordColor.NONE else viewModel.activeColor
-                                                viewModel.updateWordColor(word.id, newColor)
-                                            },
-                                            onDoubleClick = {
-                                                editWordText = word.text
-                                                editingWordId = word.id
-                                            },
-                                            onLongClick = {
-                                                val intent = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).apply {
-                                                    putExtra(android.app.SearchManager.QUERY, word.text)
-                                                }
-                                                context.startActivity(intent)
-                                            }
-                                        )
-                                )
-                            }
+                GameBoard(
+                    viewModel = viewModel,
+                    sortedWordsByColor = sortedWordsByColor,
+                    onEditWord = { word ->
+                        editWordText = word.text
+                        editingWordId = word.id
+                    },
+                    onSearchWord = { word ->
+                        val intent = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).apply {
+                            putExtra(android.app.SearchManager.QUERY, word.text)
                         }
-                    }
-                }
+                        context.startActivity(intent)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
 
                 // Vertical Color Sidebar
                 Column(
@@ -250,63 +248,26 @@ fun GameScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .padding(horizontal = 16.dp),
+                    .padding(start = 2.dp, end = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Spacer(modifier = Modifier.height(16.dp))
                 // Main Game Area
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    viewModel.rowColors.forEachIndexed { rowIndex, _ ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .onGloballyPositioned { coords ->
-                                    if (rowIndex == 0) {
-                                        viewModel.measuredRowHeight = coords.size.height.toFloat()
-                                    }
-                                }
-                                .graphicsLayer {
-                                    if (viewModel.draggingRowIndex == rowIndex) {
-                                        translationY = viewModel.dragOffsetY
-                                    }
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            DragHandle(rowIndex, viewModel)
-
-                            val rowWords = sortedWordsByColor.chunked(4).getOrNull(rowIndex) ?: emptyList()
-                            rowWords.forEach { word ->
-                                WordCard(
-                                    word = word,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .combinedClickable(
-                                            onClick = {
-                                                val newColor = if (word.color == viewModel.activeColor) WordColor.NONE else viewModel.activeColor
-                                                viewModel.updateWordColor(word.id, newColor)
-                                            },
-                                            onDoubleClick = {
-                                                editWordText = word.text
-                                                editingWordId = word.id
-                                            },
-                                            onLongClick = {
-                                                val intent = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).apply {
-                                                    putExtra(android.app.SearchManager.QUERY, word.text)
-                                                }
-                                                context.startActivity(intent)
-                                            }
-                                        )
-                                )
-                            }
+                GameBoard(
+                    viewModel = viewModel,
+                    sortedWordsByColor = sortedWordsByColor,
+                    onEditWord = { word ->
+                        editWordText = word.text
+                        editingWordId = word.id
+                    },
+                    onSearchWord = { word ->
+                        val intent = android.content.Intent(android.content.Intent.ACTION_WEB_SEARCH).apply {
+                            putExtra(android.app.SearchManager.QUERY, word.text)
                         }
-                    }
-                }
+                        context.startActivity(intent)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
 
                 // Bottom Color Picker
                 Box(
@@ -322,32 +283,160 @@ fun GameScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun DragHandle(rowIndex: Int, viewModel: GameViewModel) {
+private fun GameBoard(
+    viewModel: GameViewModel,
+    sortedWordsByColor: List<GameWord>,
+    onEditWord: (GameWord) -> Unit,
+    onSearchWord: (GameWord) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val rowSpacing = 12.dp
+    val rowSpacingPx = with(LocalDensity.current) { rowSpacing.toPx() }
+    val rowCount = viewModel.rowColors.size
+    val rowStepPx = (if (viewModel.measuredRowHeight > 0f) viewModel.measuredRowHeight else 250f) + rowSpacingPx
+    val draggedIndex = viewModel.draggingRowIndex
+    val targetIndex = draggedIndex?.let {
+        computeDragTargetIndex(it, viewModel.dragOffsetY, rowStepPx, rowCount)
+    }
+
     Column(
-        modifier = Modifier
-            .padding(end = 4.dp)
-            .pointerInput(Unit) {
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { viewModel.draggingRowIndex = rowIndex; viewModel.dragOffsetY = 0f },
-                    onDrag = { change, dragAmount -> change.consume(); viewModel.dragOffsetY += dragAmount.y },
-                    onDragEnd = {
-                        val draggedIndex = viewModel.draggingRowIndex ?: return@detectDragGesturesAfterLongPress
-                        val rowHeight = if (viewModel.measuredRowHeight > 0) viewModel.measuredRowHeight else 250f
-                        val offsetRows = kotlin.math.round(viewModel.dragOffsetY / rowHeight).toInt()
-                        val targetIndex = (draggedIndex + offsetRows).coerceIn(0, 3)
-                        viewModel.swapRows(draggedIndex, targetIndex)
-                        viewModel.draggingRowIndex = null; viewModel.dragOffsetY = 0f
-                    },
-                    onDragCancel = { viewModel.draggingRowIndex = null; viewModel.dragOffsetY = 0f }
-                )
-            },
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(rowSpacing)
     ) {
-        repeat(3) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(modifier = Modifier.size(3.dp).background(Color(0xFFD1DDE6), CircleShape))
-                Box(modifier = Modifier.size(3.dp).background(Color(0xFFD1DDE6), CircleShape))
+        viewModel.rowColors.forEachIndexed { rowIndex, _ ->
+            val isDragging = draggedIndex == rowIndex
+            val siblingDisplacementTarget = computeRowDisplacement(
+                rowIndex = rowIndex,
+                draggedIndex = draggedIndex,
+                targetIndex = targetIndex,
+                rowStepPx = rowStepPx
+            )
+            val animatedSiblingOffset by animateFloatAsState(
+                targetValue = siblingDisplacementTarget,
+                animationSpec = if (draggedIndex != null) {
+                    spring(stiffness = Spring.StiffnessMediumLow)
+                } else {
+                    snap()
+                },
+                label = "rowDisplacement"
+            )
+            val rowTranslationY = if (isDragging) viewModel.dragOffsetY else animatedSiblingOffset
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .zIndex(if (isDragging) 1f else 0f)
+                    .onGloballyPositioned { coords ->
+                        if (rowIndex == 0) {
+                            viewModel.measuredRowHeight = coords.size.height.toFloat()
+                        }
+                    }
+                    .graphicsLayer {
+                        translationY = rowTranslationY
+                        if (isDragging) {
+                            scaleX = 1.02f
+                            scaleY = 1.02f
+                        }
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DragHandle(
+                    rowIndex = rowIndex,
+                    isDragging = isDragging,
+                    rowSpacingPx = rowSpacingPx,
+                    rowCount = rowCount,
+                    viewModel = viewModel
+                )
+
+                val rowWords = sortedWordsByColor.chunked(4).getOrNull(rowIndex) ?: emptyList()
+                rowWords.forEach { word ->
+                    WordCard(
+                        word = word,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .combinedClickable(
+                                onClick = {
+                                    val newColor = if (word.color == viewModel.activeColor) WordColor.NONE else viewModel.activeColor
+                                    viewModel.updateWordColor(word.id, newColor)
+                                },
+                                onDoubleClick = { onEditWord(word) },
+                                onLongClick = { onSearchWord(word) }
+                            )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DragHandle(
+    rowIndex: Int,
+    isDragging: Boolean,
+    rowSpacingPx: Float,
+    rowCount: Int,
+    viewModel: GameViewModel
+) {
+    val haptic = LocalHapticFeedback.current
+    val currentRowSpacingPx by rememberUpdatedState(rowSpacingPx)
+    val currentRowCount by rememberUpdatedState(rowCount)
+    val dotColor = if (isDragging) Color(0xFF6A9BF1) else Color(0xFF94A3B8)
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .width(40.dp)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (isDragging) Color(0xFFE8F0FE) else Color.Transparent)
+            .pointerInput(rowIndex) {
+                var lastTargetIndex = rowIndex
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        viewModel.draggingRowIndex = rowIndex
+                        viewModel.dragOffsetY = 0f
+                        lastTargetIndex = rowIndex
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    },
+                    onVerticalDrag = { change, dragAmount ->
+                        change.consume()
+                        val rowStepPx = (if (viewModel.measuredRowHeight > 0f) viewModel.measuredRowHeight else 250f) + currentRowSpacingPx
+                        val minOffset = -rowIndex * rowStepPx
+                        val maxOffset = (currentRowCount - 1 - rowIndex) * rowStepPx
+                        viewModel.dragOffsetY = (viewModel.dragOffsetY + dragAmount).coerceIn(minOffset, maxOffset)
+
+                        val newTarget = computeDragTargetIndex(rowIndex, viewModel.dragOffsetY, rowStepPx, currentRowCount)
+                        if (newTarget != lastTargetIndex) {
+                            lastTargetIndex = newTarget
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    },
+                    onDragEnd = {
+                        val draggedIndex = viewModel.draggingRowIndex ?: return@detectVerticalDragGestures
+                        val rowStepPx = (if (viewModel.measuredRowHeight > 0f) viewModel.measuredRowHeight else 250f) + currentRowSpacingPx
+                        val targetIndex = computeDragTargetIndex(draggedIndex, viewModel.dragOffsetY, rowStepPx, currentRowCount)
+                        viewModel.swapRows(draggedIndex, targetIndex)
+                        viewModel.draggingRowIndex = null
+                        viewModel.dragOffsetY = 0f
+                    },
+                    onDragCancel = {
+                        viewModel.draggingRowIndex = null
+                        viewModel.dragOffsetY = 0f
+                    }
+                )
+            }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            repeat(3) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(modifier = Modifier.size(4.dp).background(dotColor, CircleShape))
+                    Box(modifier = Modifier.size(4.dp).background(dotColor, CircleShape))
+                }
             }
         }
     }
@@ -412,50 +501,17 @@ fun WordCard(
             .padding(4.dp),
         contentAlignment = Alignment.Center
     ) {
-        AutoResizingText(
-            text = word.text.uppercase(),
+        AutoFittingWordText(
+            text = word.text,
+            color = textColor,
             style = MaterialTheme.typography.bodyLarge.copy(
-                fontSize = 22.sp, // Significantly larger for accessibility
-                fontWeight = FontWeight.Black, // Heavier weight for better visibility
+                fontWeight = FontWeight.Black,
                 letterSpacing = 0.sp
             ),
-            color = textColor
+            maxFontSize = 22.sp,
+            minFontSize = 10.sp
         )
     }
-}
-
-@Composable
-fun AutoResizingText(
-    text: String,
-    style: TextStyle,
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    var resizedTextStyle by remember { mutableStateOf(style) }
-    var shouldDraw by remember { mutableStateOf(false) }
-
-    Text(
-        text = text,
-        color = color,
-        modifier = modifier.drawWithContent {
-            if (shouldDraw) {
-                drawContent()
-            }
-        },
-        softWrap = true,
-        maxLines = 2,
-        onTextLayout = { result ->
-            if (result.didOverflowHeight) {
-                resizedTextStyle = resizedTextStyle.copy(
-                    fontSize = resizedTextStyle.fontSize * 0.95
-                )
-            } else {
-                shouldDraw = true
-            }
-        },
-        style = resizedTextStyle,
-        textAlign = TextAlign.Center
-    )
 }
 
 @Preview

@@ -87,7 +87,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             ConnectionsBuddyTheme {
                 val calibrationDataStore = this.calibrationDataStore
-                val initialData by calibrationDataStore.data.collectAsState(initial = CalibrationData())
+                val initialData by calibrationDataStore.data.collectAsState(initial = null)
                 
                 val gameStateStore = this.gameStateStore
                 val initialGameState by gameStateStore.data.collectAsState(initial = null)
@@ -104,8 +104,9 @@ class MainActivity : ComponentActivity() {
                 val snackbarHostState = remember { SnackbarHostState() }
 
                 if (showSettings) {
-                    var selectedMode by remember { mutableStateOf(initialData.ocrMode) }
-                    var apiKey by remember { mutableStateOf(initialData.geminiApiKey) }
+                    val currentSettings = initialData ?: CalibrationData()
+                    var selectedMode by remember { mutableStateOf(currentSettings.ocrMode) }
+                    var apiKey by remember { mutableStateOf(currentSettings.geminiApiKey) }
                     var apiKeyVisible by remember { mutableStateOf(false) }
 
                     AlertDialog(
@@ -250,9 +251,11 @@ class MainActivity : ComponentActivity() {
                                 CalibrationScreen(
                                     imageUri = uri,
                                     initialData = initialData,
-                                    onSave = { newData ->
+                                    onSave = { cropRegion, imageWidth, imageHeight ->
                                         scope.launch {
-                                            calibrationDataStore.updateData { newData }
+                                            val newData = calibrationDataStore.updateData { current ->
+                                                current.withCropRegionForSize(imageWidth, imageHeight, cropRegion)
+                                            }
                                             if (newData.ocrMode == "GEMINI" && newData.geminiApiKey.isBlank()) {
                                                 scope.launch { snackbarHostState.showSnackbar("Please enter a Gemini API Key to continue") }
                                                 showSettings = true
@@ -283,6 +286,7 @@ class MainActivity : ComponentActivity() {
                                         // Clear image and go back to home
                                         currentImageUri = null
                                         croppedImageUri = null
+                                        extractedWords = null
                                         navController.popBackStack("home", inclusive = false)
                                     }
                                 )
@@ -301,8 +305,9 @@ class MainActivity : ComponentActivity() {
                             OcrReviewScreen(
                                 words = wordsList,
                                 imageUri = croppedImageUri ?: currentImageUri,
-                                initialCalibrationData = initialData,
+                                initialCalibrationData = initialData ?: CalibrationData(),
                                 isExtracting = isExtracting,
+                                onBack = { navController.popBackStack() },
                                 onRetryWithGemini = { updatedImageUri, updatedCalibrationData ->
                                     scope.launch {
                                         if (updatedCalibrationData.geminiApiKey.isBlank()) {

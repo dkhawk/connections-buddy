@@ -2,11 +2,13 @@ package com.example.connectionsbuddy.ocr
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.util.Log
+import androidx.exifinterface.media.ExifInterface
 import kotlin.math.abs
 import com.example.connectionsbuddy.data.CalibrationData
 import com.google.ai.client.generativeai.GenerativeModel
@@ -23,16 +25,51 @@ import java.util.UUID
 
 class OcrExtractor(private val context: Context) {
 
+    suspend fun getImageDimensions(imageUri: Uri): Pair<Int, Int>? = withContext(Dispatchers.IO) {
+        try {
+            val options = BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            context.contentResolver.openInputStream(imageUri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, options)
+            }
+            val rawWidth = options.outWidth
+            val rawHeight = options.outHeight
+            if (rawWidth <= 0 || rawHeight <= 0) {
+                return@withContext null
+            }
+
+            val orientation = context.contentResolver.openInputStream(imageUri)?.use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            } ?: ExifInterface.ORIENTATION_NORMAL
+
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90,
+                ExifInterface.ORIENTATION_ROTATE_270,
+                ExifInterface.ORIENTATION_TRANSPOSE,
+                ExifInterface.ORIENTATION_TRANSVERSE -> rawHeight to rawWidth
+                else -> rawWidth to rawHeight
+            }
+        } catch (e: Exception) {
+            Log.e("OcrExtractor", "Failed to read image dimensions", e)
+            null
+        }
+    }
+
     suspend fun cropAndSaveImage(imageUri: Uri, calibrationData: CalibrationData): Uri? = withContext(Dispatchers.IO) {
         val bitmap = loadBitmap(imageUri) ?: return@withContext null
         
         val width = bitmap.width
         val height = bitmap.height
+        val region = calibrationData.getCropRegionForSize(width, height)
         
-        val left = (calibrationData.leftRatio * width).toInt().coerceAtLeast(0)
-        val top = (calibrationData.topRatio * height).toInt().coerceAtLeast(0)
-        val right = (calibrationData.rightRatio * width).toInt().coerceAtMost(width)
-        val bottom = (calibrationData.bottomRatio * height).toInt().coerceAtMost(height)
+        val left = (region.leftRatio * width).toInt().coerceIn(0, (width - 1).coerceAtLeast(0))
+        val top = (region.topRatio * height).toInt().coerceIn(0, (height - 1).coerceAtLeast(0))
+        val right = (region.rightRatio * width).toInt().coerceIn(left + 1, width)
+        val bottom = (region.bottomRatio * height).toInt().coerceIn(top + 1, height)
         
         val cropWidth = right - left
         val cropHeight = bottom - top
@@ -45,9 +82,9 @@ class OcrExtractor(private val context: Context) {
         val croppedBitmap = Bitmap.createBitmap(bitmap, left, top, cropWidth, cropHeight)
         
         return@withContext try {
-            val file = File(context.cacheDir, "cropped_puzzle_${UUID.randomUUID()}.jpg")
+            val file = File(context.cacheDir, "cropped_puzzle_${UUID.randomUUID()}.png")
             FileOutputStream(file).use { out ->
-                croppedBitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                croppedBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
             Uri.fromFile(file)
         } catch (e: Exception) {
