@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.1](https://github.com/dkhawk/connections-buddy/compare/v1.0.0...v1.0.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* avoid unhyphenated mid-word breaks and build release APK in CI ([7d852df](https://github.com/dkhawk/connections-buddy/commit/7d852df8fb9423986a48a31a0edd5eaaac941f19))
+* keep ML Kit registrar constructors and WordColor enum under R8 ([4d076ab](https://github.com/dkhawk/connections-buddy/commit/4d076abcd6d500fcb993851ab396f13dc7a11af9))
+
 ## 1.0.0 (2026-12-26)
 
 
