@@ -19,3 +19,10 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# ML Kit / Firebase ComponentDiscovery instantiates ComponentRegistrar classes
+# reflectively using their public no-arg constructor. firebase-components:16.1.0
+# only keeps the class name, allowing R8 to strip <init>() and crash OCR at runtime.
+-keep class * implements com.google.firebase.components.ComponentRegistrar {
+    public <init>();
+}

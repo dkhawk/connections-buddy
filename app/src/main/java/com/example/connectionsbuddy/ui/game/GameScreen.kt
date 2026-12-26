@@ -47,6 +47,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.example.connectionsbuddy.ui.components.AutoFittingWordText
 import com.example.connectionsbuddy.ui.theme.ConnectionsBuddyTheme
+import com.squareup.moshi.JsonClass
 import kotlin.math.roundToInt
 
 internal fun computeDragTargetIndex(
@@ -74,6 +75,7 @@ internal fun computeRowDisplacement(
     }
 }
 
+@JsonClass(generateAdapter = false)
 enum class WordColor(val color: Color) {
     NONE(Color(0xFFFFFFFF)),
     PURPLE(Color(0xFFD7B4F3)),
