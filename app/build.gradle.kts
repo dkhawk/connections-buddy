@@ -1,3 +1,7 @@
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.Properties
 
 plugins {
@@ -17,6 +21,8 @@ val hasReleaseSigning = keystorePropertiesFile.exists() &&
         .all { !keystoreProperties.getProperty(it).isNullOrBlank() }
 
 val appVersionName = "1.0.1" // x-release-please-version
+val appBuildDate = LocalDate.now(ZoneOffset.UTC)
+    .format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US))
 val appVersionCode = (findProperty("versionCode") as String?)?.toIntOrNull() ?: run {
     val parts = appVersionName.substringBefore("-").split(".").map { it.toIntOrNull() ?: 0 }
     val major = parts.getOrElse(0) { 0 }
@@ -39,6 +45,7 @@ android {
         targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersionName
+        buildConfigField("String", "BUILD_DATE", "\"$appBuildDate\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -73,6 +80,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

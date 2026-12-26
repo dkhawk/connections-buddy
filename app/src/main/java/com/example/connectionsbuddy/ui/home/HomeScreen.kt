@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.connectionsbuddy.BuildConfig
 import com.example.connectionsbuddy.ui.theme.ConnectionsBuddyTheme
 
 private val HomeBg = Color(0xFFF7F9FA)
@@ -214,6 +215,16 @@ fun HomeScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                 }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = "v${BuildConfig.VERSION_NAME} · ${BuildConfig.BUILD_DATE}",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = MutedText.copy(alpha = 0.8f)
+                    ),
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }
@@ -343,6 +354,13 @@ private fun HelpTutorialDialog(onDismiss: () -> Unit) {
                     icon = Icons.Outlined.DragIndicator,
                     title = "5. Reorder rows",
                     description = "Grab the grip handle on the left edge of any row and drag up or down to arrange groups into reverse rainbow order."
+                )
+                HorizontalDivider(color = CardBorder)
+                Text(
+                    text = "Version ${BuildConfig.VERSION_NAME} · Built ${BuildConfig.BUILD_DATE}",
+                    style = MaterialTheme.typography.labelSmall.copy(color = MutedText),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         },
