@@ -2,18 +2,14 @@ package com.example.connectionsbuddy.ocr
 
 import com.example.connectionsbuddy.data.AppJson
 import com.example.connectionsbuddy.data.GameState
-import com.example.connectionsbuddy.data.GameStateSerializer
 import com.example.connectionsbuddy.data.SavedWord
 import com.example.connectionsbuddy.ui.game.WordColor
 import com.example.connectionsbuddy.ui.ocr.shouldUseImageByDefault
-import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ImageTileTest {
 
@@ -31,11 +27,9 @@ class ImageTileTest {
     }
 
     @Test
-    fun gameStateSerializer_handlesLegacyJsonAndRoundTripsImagePath() = runTest {
-        val serializer = GameStateSerializer(AppJson)
-
+    fun gameStateJson_handlesLegacyJsonAndRoundTripsImagePath() {
         val legacyJson = """{"words":[{"id":0,"text":"SANTA","color":"NONE"}]}"""
-        val loaded = serializer.readFrom(ByteArrayInputStream(legacyJson.toByteArray()))
+        val loaded = AppJson.decodeFromString(GameState.serializer(), legacyJson)
         assertEquals(1, loaded.words.size)
         assertNull(loaded.words[0].imagePath)
 
@@ -45,9 +39,8 @@ class ImageTileTest {
                 SavedWord(1, "LITTLE", WordColor.NONE, null)
             )
         )
-        val out = ByteArrayOutputStream()
-        serializer.writeTo(stateWithImage, out)
-        val reloaded = serializer.readFrom(ByteArrayInputStream(out.toByteArray()))
+        val encoded = AppJson.encodeToString(GameState.serializer(), stateWithImage)
+        val reloaded = AppJson.decodeFromString(GameState.serializer(), encoded)
 
         assertEquals("/files/cell_0.png", reloaded.words[0].imagePath)
         assertEquals(WordColor.PURPLE, reloaded.words[0].color)

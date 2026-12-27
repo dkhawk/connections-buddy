@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.example.connectionsbuddy.data.CalibrationData
 import com.example.connectionsbuddy.data.CropRegion
 import com.example.connectionsbuddy.platform.ImageDimensions

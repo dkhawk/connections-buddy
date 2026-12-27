@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.connectionsbuddy.data.GameState
 import com.example.connectionsbuddy.data.SavedWord
 import com.example.connectionsbuddy.platform.StateRepository
@@ -156,12 +158,10 @@ class GameViewModel(
     }
 
     companion object {
-        fun factory(repository: StateRepository): ViewModelProvider.Factory =
-            object : ViewModelProvider.Factory {
-                @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return GameViewModel(repository) as T
-                }
+        fun factory(repository: StateRepository): ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                GameViewModel(repository)
             }
+        }
     }
 }

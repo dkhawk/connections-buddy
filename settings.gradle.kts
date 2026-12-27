@@ -23,4 +23,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Connections Buddy"
+include(":shared")
 include(":app")

@@ -12,11 +12,11 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Test
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 private class FakeStateRepository(
     initialGameState: GameState = GameState(),
@@ -50,7 +50,7 @@ class GameViewModelTest {
     private lateinit var repository: FakeStateRepository
     private lateinit var viewModel: GameViewModel
 
-    @Before
+    @BeforeTest
     fun setup() {
         Dispatchers.setMain(testDispatcher)
         repository = FakeStateRepository()
@@ -60,7 +60,7 @@ class GameViewModelTest {
         assertTrue(viewModel.hasInitialized)
     }
 
-    @After
+    @AfterTest
     fun tearDown() {
         Dispatchers.resetMain()
     }
@@ -109,17 +109,17 @@ class GameViewModelTest {
     @Test
     fun testComputeRowDisplacement_shiftsInterveningRowsOnly() {
         val rowStepPx = 200f
-        assertEquals(0f, computeRowDisplacement(0, 0, 2, rowStepPx), 0.001f)
-        assertEquals(-200f, computeRowDisplacement(1, 0, 2, rowStepPx), 0.001f)
-        assertEquals(-200f, computeRowDisplacement(2, 0, 2, rowStepPx), 0.001f)
-        assertEquals(0f, computeRowDisplacement(3, 0, 2, rowStepPx), 0.001f)
+        assertEquals(0f, computeRowDisplacement(0, 0, 2, rowStepPx))
+        assertEquals(-200f, computeRowDisplacement(1, 0, 2, rowStepPx))
+        assertEquals(-200f, computeRowDisplacement(2, 0, 2, rowStepPx))
+        assertEquals(0f, computeRowDisplacement(3, 0, 2, rowStepPx))
 
-        assertEquals(0f, computeRowDisplacement(0, 3, 1, rowStepPx), 0.001f)
-        assertEquals(200f, computeRowDisplacement(1, 3, 1, rowStepPx), 0.001f)
-        assertEquals(200f, computeRowDisplacement(2, 3, 1, rowStepPx), 0.001f)
-        assertEquals(0f, computeRowDisplacement(3, 3, 1, rowStepPx), 0.001f)
+        assertEquals(0f, computeRowDisplacement(0, 3, 1, rowStepPx))
+        assertEquals(200f, computeRowDisplacement(1, 3, 1, rowStepPx))
+        assertEquals(200f, computeRowDisplacement(2, 3, 1, rowStepPx))
+        assertEquals(0f, computeRowDisplacement(3, 3, 1, rowStepPx))
 
-        assertEquals(0f, computeRowDisplacement(1, null, null, rowStepPx), 0.001f)
+        assertEquals(0f, computeRowDisplacement(1, null, null, rowStepPx))
     }
 
     @Test

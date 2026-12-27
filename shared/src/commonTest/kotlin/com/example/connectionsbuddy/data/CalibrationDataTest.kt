@@ -1,10 +1,8 @@
 package com.example.connectionsbuddy.data
 
-import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Test
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class CalibrationDataTest {
 
@@ -40,12 +38,9 @@ class CalibrationDataTest {
             .withCropRegionForSize(1080, 2424, portraitRegion)
             .withCropRegionForSize(2076, 2152, unfoldedRegion)
 
-        // 342x768 is a scaled copy of 1080x2424 (~0.05% aspect ratio diff)
         assertEquals(portraitRegion, data.getCropRegionForSize(342, 768))
 
-        // 2152x2076 (rotated unfolded) differs by >7%
-        val rotatedMatch = data.profiles[CalibrationData.profileKey(2152, 2076)]
-        assertEquals(null, rotatedMatch)
+        assertNull(data.profiles[CalibrationData.profileKey(2152, 2076)])
         val rotatedRegion = CropRegion(0.15f, 0.70f, 0.20f, 0.80f)
         val updated = data.withCropRegionForSize(2152, 2076, rotatedRegion)
         assertEquals(portraitRegion, updated.getCropRegionForSize(1080, 2424))
@@ -54,21 +49,18 @@ class CalibrationDataTest {
     }
 
     @Test
-    fun serializer_readsLegacyJsonWithRemovedFieldsAndRoundTripsProfiles() = runTest {
-        val serializer = CalibrationDataSerializer(AppJson)
-
+    fun appJson_readsLegacyJsonWithRemovedFieldsAndRoundTripsProfiles() {
         val legacyJson = """
             {"topRatio":0.17,"bottomRatio":0.60,"leftRatio":0.02,"rightRatio":0.98,"ocrMode":"LOCAL","geminiApiKey":""}
         """.trimIndent()
-        val loaded = serializer.readFrom(ByteArrayInputStream(legacyJson.toByteArray()))
+        val loaded = AppJson.decodeFromString(CalibrationData.serializer(), legacyJson)
         assertEquals(portraitRegion, loaded.getCropRegionForSize(1080, 2424))
 
         val withProfiles = loaded
             .withCropRegionForSize(1080, 2424, portraitRegion)
             .withCropRegionForSize(2076, 2152, unfoldedRegion)
-        val out = ByteArrayOutputStream()
-        serializer.writeTo(withProfiles, out)
-        val reloaded = serializer.readFrom(ByteArrayInputStream(out.toByteArray()))
+        val encoded = AppJson.encodeToString(CalibrationData.serializer(), withProfiles)
+        val reloaded = AppJson.decodeFromString(CalibrationData.serializer(), encoded)
 
         assertEquals(portraitRegion, reloaded.getCropRegionForSize(1080, 2424))
         assertEquals(unfoldedRegion, reloaded.getCropRegionForSize(2076, 2152))
