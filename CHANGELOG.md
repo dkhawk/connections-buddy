@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/dkhawk/connections-buddy/compare/v1.1.0...v1.2.0) (2026-12-27)
+
+
+### Features
+
+* KMP shared module + interactive spotlight tutorial ([#5](https://github.com/dkhawk/connections-buddy/issues/5)) ([bdb3508](https://github.com/dkhawk/connections-buddy/commit/bdb35084bdfa78f31d10a204ef9ac3bad89878e7))
+
 ## [1.1.0](https://github.com/dkhawk/connections-buddy/compare/v1.0.1...v1.1.0) (2026-12-26)
 
 
