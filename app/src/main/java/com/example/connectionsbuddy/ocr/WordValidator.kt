@@ -8,16 +8,11 @@ import android.view.textservice.SpellCheckerSession
 import android.view.textservice.SuggestionsInfo
 import android.view.textservice.TextInfo
 import android.view.textservice.TextServicesManager
+import com.example.connectionsbuddy.platform.WordValidationIssue
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import kotlin.coroutines.resume
-
-data class WordValidationIssue(
-    val index: Int,
-    val originalWord: String,
-    val suggestions: List<String>
-)
 
 /**
  * Validates extracted OCR words using Android's built-in system spell checker service.

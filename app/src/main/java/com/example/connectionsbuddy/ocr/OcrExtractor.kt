@@ -22,50 +22,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 
-internal data class OcrTextBox<T>(
-    val value: T,
-    val left: Int,
-    val top: Int,
-    val right: Int,
-    val bottom: Int
-) {
-    val height: Int get() = (bottom - top).coerceAtLeast(1)
-    val centerY: Double get() = (top + bottom) / 2.0
-}
-
-/**
- * Sorts OCR elements within a single grid cell into reading order (top-to-bottom lines,
- * left-to-right within each line) using each element's own line height rather than a fixed
- * fraction of the cell height.
- *
- * This avoids flipping tightly stacked centered words like "ZEBRA" over "STRIPES" into
- * "STRIPES ZEBRA" when the wider bottom line has a smaller `left` coordinate.
- */
-internal fun <T> sortCellTextBoxes(boxes: List<OcrTextBox<T>>): List<T> {
-    if (boxes.size <= 1) return boxes.map { it.value }
-
-    val byCenterY = boxes.sortedBy { it.centerY }
-    val lines = mutableListOf<MutableList<OcrTextBox<T>>>()
-
-    for (box in byCenterY) {
-        val currentLine = lines.lastOrNull()
-        if (currentLine == null) {
-            lines.add(mutableListOf(box))
-        } else {
-            val lineCenterY = currentLine.map { it.centerY }.average()
-            val lineAvgHeight = currentLine.map { it.height }.average()
-            val sameLineThreshold = minOf(lineAvgHeight, box.height.toDouble()) * 0.5
-            if (abs(box.centerY - lineCenterY) <= sameLineThreshold) {
-                currentLine.add(box)
-            } else {
-                lines.add(mutableListOf(box))
-            }
-        }
-    }
-
-    return lines.flatMap { line -> line.sortedBy { it.left } }.map { it.value }
-}
-
 class OcrExtractor(private val context: Context) {
 
     suspend fun getImageDimensions(imageUri: Uri): Pair<Int, Int>? = withContext(Dispatchers.IO) {
@@ -278,49 +234,11 @@ class OcrExtractor(private val context: Context) {
                 return@withContext List(16) { "" }
             }
 
-            // Initialize 16 buckets for our 4x4 grid
-            val buckets = Array(16) { mutableListOf<com.google.mlkit.vision.text.Text.Element>() }
-            
-            val cellWidth = croppedBitmap.width / 4.0
-            val cellHeight = croppedBitmap.height / 4.0
-
-            for (element in allElements) {
-                val box = element.boundingBox ?: continue
-                
-                // Calculate the centroid of the bounding box
-                val centroidX = (box.left + box.right) / 2.0
-                val centroidY = (box.top + box.bottom) / 2.0
-                
-                // Determine the grid column and row (0-indexed, max 3)
-                val col = (centroidX / cellWidth).toInt().coerceIn(0, 3)
-                val row = (centroidY / cellHeight).toInt().coerceIn(0, 3)
-                
-                val bucketIndex = row * 4 + col
-                buckets[bucketIndex].add(element)
+            val boxes = allElements.mapNotNull { element ->
+                val box = element.boundingBox ?: return@mapNotNull null
+                OcrTextBox(element.text, box.left, box.top, box.right, box.bottom)
             }
-
-            Log.d("OcrExtractor", "Assigned elements to spatial bins.")
-
-            // Process each bucket
-            for (i in 0 until 16) {
-                val bucketElements = buckets[i]
-                
-                if (bucketElements.isEmpty()) {
-                    words.add("")
-                    Log.d("OcrExtractor", "Bucket $i (Row ${i/4}, Col ${i%4}): Empty")
-                    continue
-                }
-                
-                val textBoxes = bucketElements.mapNotNull { element ->
-                    val box = element.boundingBox ?: return@mapNotNull null
-                    OcrTextBox(element, box.left, box.top, box.right, box.bottom)
-                }
-                val sortedBucket = sortCellTextBoxes(textBoxes)
-                
-                val cellText = sortedBucket.joinToString(" ") { it.text.trim().replace("\n", " ") }
-                words.add(cellText)
-                Log.d("OcrExtractor", "Bucket $i (Row ${i/4}, Col ${i%4}): '$cellText'")
-            }
+            words.addAll(assembleGridWords(boxes, croppedBitmap.width, croppedBitmap.height))
         } catch (e: Exception) {
             Log.e("OcrExtractor", "Failed to extract text with local ML Kit", e)
         }

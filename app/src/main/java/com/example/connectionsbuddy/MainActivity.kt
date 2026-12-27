@@ -4,259 +4,81 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.PickVisualMediaRequest
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
-import androidx.navigation.NavType
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
-import com.example.connectionsbuddy.data.calibrationDataStore
-import com.example.connectionsbuddy.data.gameStateStore
-import com.example.connectionsbuddy.ocr.OcrExtractor
-import com.example.connectionsbuddy.ui.calibration.CalibrationScreen
-import com.example.connectionsbuddy.ui.game.GameScreen
-import com.example.connectionsbuddy.ui.home.HomeScreen
-import com.example.connectionsbuddy.ui.ocr.ManualEditScreen
-import com.example.connectionsbuddy.ui.ocr.OcrReviewScreen
+import com.example.connectionsbuddy.platform.AndroidExternalActions
+import com.example.connectionsbuddy.platform.AndroidOcrEngine
+import com.example.connectionsbuddy.platform.AndroidStateRepository
+import com.example.connectionsbuddy.platform.AndroidWordChecker
+import com.example.connectionsbuddy.ui.ConnectionsBuddyApp
 import com.example.connectionsbuddy.ui.theme.ConnectionsBuddyTheme
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
-    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        
-        // Handle incoming intent
-        val imageUri: Uri? = if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true) {
-            IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-        } else {
-            null
-        }
+
+        val initialSharedImage: String? =
+            if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true) {
+                IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.toString()
+            } else {
+                null
+            }
 
         setContent {
             ConnectionsBuddyTheme {
-                val calibrationDataStore = this.calibrationDataStore
-                val initialData by calibrationDataStore.data.collectAsState(initial = null)
-                
-                val gameStateStore = this.gameStateStore
-                val initialGameState by gameStateStore.data.collectAsState(initial = null)
-                
-                var currentImageUri by remember { mutableStateOf(imageUri) }
-                var croppedImageUri by remember { mutableStateOf<Uri?>(null) }
-                var cellImagePaths by remember { mutableStateOf<List<String>>(emptyList()) }
-                var selectedGameImagePaths by remember { mutableStateOf<List<String?>>(emptyList()) }
-                var showCalibration by remember { mutableStateOf(currentImageUri != null) }
-                var extractedWords by remember { mutableStateOf<List<String>?>(null) }
-                var isExtracting by remember { mutableStateOf(false) }
                 val context = LocalContext.current
-                val scope = rememberCoroutineScope()
-                val navController = rememberNavController()
-                val snackbarHostState = remember { SnackbarHostState() }
+                val stateRepository = remember(context) { AndroidStateRepository(context) }
+                val ocrEngine = remember(context) { AndroidOcrEngine(context) }
+                val wordChecker = remember(context) { AndroidWordChecker(context) }
+                val externalActions = remember(context) { AndroidExternalActions(context) }
 
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    snackbarHost = { SnackbarHost(snackbarHostState) }
-                ) { innerPadding ->
-                    NavHost(navController = navController, startDestination = "home") {
-                        composable("home") {
-                            val photoPickerLauncher = rememberLauncherForActivityResult(
-                                contract = ActivityResultContracts.PickVisualMedia(),
-                                onResult = { uri ->
-                                    if (uri != null) {
-                                        currentImageUri = uri
-                                        croppedImageUri = null
-                                        cellImagePaths = emptyList()
-                                        selectedGameImagePaths = emptyList()
-                                        extractedWords = null
-                                        navController.navigate("calibrate")
-                                    }
-                                }
-                            )
-                            val lastGameExists = initialGameState?.words?.isNotEmpty() == true
+                var incomingImageRef by remember { mutableStateOf(initialSharedImage) }
+                var canPopSharedStack by remember { mutableStateOf(false) }
+                var popSharedStack by remember { mutableStateOf<() -> Unit>({}) }
 
-                            when {
-                                currentImageUri == null -> {
-                                    HomeScreen(
-                                        hasPreviousGame = lastGameExists,
-                                        onOpenImage = {
-                                            photoPickerLauncher.launch(
-                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                            )
-                                        },
-                                        onResumeGame = {
-                                            navController.navigate("game/")
-                                        }
-                                    )
-                                }
-                                isExtracting -> {
-                                    Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            CircularProgressIndicator()
-                                            Text("Extracting words...", modifier = Modifier.padding(top = 16.dp))
-                                        }
-                                    }
-                                }
-                                extractedWords != null -> {
-                                    LaunchedEffect(Unit) {
-                                        navController.navigate("review_ocr/${Uri.encode(extractedWords!!.joinToString("___"))}")
-                                    }
-                                }
-                                else -> {
-                                    LaunchedEffect(currentImageUri) {
-                                        navController.navigate("calibrate")
-                                    }
-                                    Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text("Loading...")
-                                    }
-                                }
-                            }
-                        }
-
-                        composable("calibrate") {
-                            currentImageUri?.let { uri ->
-                                CalibrationScreen(
-                                    imageUri = uri,
-                                    initialData = initialData,
-                                    onSave = { cropRegion, imageWidth, imageHeight ->
-                                        scope.launch {
-                                            val newData = calibrationDataStore.updateData { current ->
-                                                current.withCropRegionForSize(imageWidth, imageHeight, cropRegion)
-                                            }
-                                            
-                                            isExtracting = true
-                                            val extractor = OcrExtractor(context)
-                                            val croppedUri = extractor.cropAndSaveImage(uri, newData) ?: uri
-                                            croppedImageUri = croppedUri // Save cropped version separately
-                                            val slicedCells = extractor.sliceGridCells(croppedUri)
-                                            cellImagePaths = slicedCells
-                                            selectedGameImagePaths = emptyList()
-                                            val savedGameImagePaths = initialGameState?.words?.mapNotNull { it.imagePath }.orEmpty()
-                                            extractor.cleanupUnusedCellDirectories(slicedCells + savedGameImagePaths)
-                                            
-                                            val words = extractor.extractWords(croppedUri)
-                                            isExtracting = false
-                                            extractedWords = words
-                                            navController.navigate("review_ocr/${Uri.encode(words.joinToString("___"))}")
-                                        }
-                                    },
-                                    onCancel = {
-                                        // Clear image and go back to home
-                                        currentImageUri = null
-                                        croppedImageUri = null
-                                        cellImagePaths = emptyList()
-                                        selectedGameImagePaths = emptyList()
-                                        extractedWords = null
-                                        navController.popBackStack("home", inclusive = false)
-                                    }
-                                )
-                            } ?: run {
-                                // If URI is null, go back home
-                                LaunchedEffect(Unit) { navController.navigate("home") }
-                            }
-                        }
-
-                        composable(
-                            "review_ocr/{words}",
-                            arguments = listOf(navArgument("words") { type = NavType.StringType })
-                        ) { backStackEntry ->
-                            val wordsArg = backStackEntry.arguments?.getString("words")
-                            val wordsList = if (wordsArg != null) Uri.decode(wordsArg).split("___") else emptyList()
-                            OcrReviewScreen(
-                                words = wordsList,
-                                imageUri = croppedImageUri ?: currentImageUri,
-                                cellImagePaths = cellImagePaths,
-                                isExtracting = isExtracting,
-                                onBack = { navController.popBackStack() },
-                                onEditWords = { currentWords, activeImages ->
-                                    selectedGameImagePaths = activeImages
-                                    navController.navigate("edit_words/${Uri.encode(currentWords.joinToString("___"))}")
-                                },
-                                onContinueToGame = { finalWords, activeImages ->
-                                    selectedGameImagePaths = activeImages
-                                    navController.navigate("game/${Uri.encode(finalWords.joinToString("___"))}")
-                                }
-                            )
-                        }
-
-                        composable(
-                            "edit_words/{words}",
-                            arguments = listOf(navArgument("words") { type = NavType.StringType })
-                        ) { backStackEntry ->
-                            val wordsArg = backStackEntry.arguments?.getString("words")
-                            val wordsList = if (wordsArg != null) Uri.decode(wordsArg).split("___") else emptyList()
-                            val displayUri = croppedImageUri ?: currentImageUri
-                            displayUri?.let { uri ->
-                                ManualEditScreen(
-                                    imageUri = uri,
-                                    initialWords = wordsList,
-                                    onSave = { editedWords ->
-                                        navController.popBackStack()
-                                        navController.navigate("game/${Uri.encode(editedWords.joinToString("___"))}")
-                                    },
-                                    onCancel = {
-                                        navController.popBackStack()
-                                    }
-                                )
-                            } ?: run {
-                                LaunchedEffect(Unit) { navController.navigate("home") }
-                            }
-                        }
-
-                        composable(
-                            "game/{words}",
-                            arguments = listOf(navArgument("words") { type = NavType.StringType })
-                        ) { backStackEntry ->
-                            val wordsArg = backStackEntry.arguments?.getString("words")
-                            val wordsList = if (wordsArg != null && wordsArg.isNotEmpty()) Uri.decode(wordsArg).split("___") else emptyList()
-                            GameScreen(
-                                extractedWords = wordsList,
-                                extractedImagePaths = selectedGameImagePaths,
-                                onBack = { navController.popBackStack() }
-                            )
-                        }
-                        
-                        composable("game/") {
-                            // Route for resuming game with empty extraction input
-                            GameScreen(
-                                extractedWords = emptyList(),
-                                onBack = { navController.popBackStack() }
-                            )
+                val photoPickerLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.PickVisualMedia(),
+                    onResult = { uri ->
+                        if (uri != null) {
+                            incomingImageRef = uri.toString()
                         }
                     }
+                )
+
+                BackHandler(enabled = canPopSharedStack) {
+                    popSharedStack()
                 }
+
+                ConnectionsBuddyApp(
+                    stateRepository = stateRepository,
+                    ocrEngine = ocrEngine,
+                    wordChecker = wordChecker,
+                    externalActions = externalActions,
+                    appVersion = BuildConfig.VERSION_NAME,
+                    buildDate = BuildConfig.BUILD_DATE,
+                    incomingImageRef = incomingImageRef,
+                    onClearIncomingImage = { incomingImageRef = null },
+                    onPickImage = {
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    onBackHandlerChanged = { canGoBack, pop ->
+                        canPopSharedStack = canGoBack
+                        popSharedStack = pop
+                    }
+                )
             }
         }
     }
