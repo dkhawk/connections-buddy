@@ -45,3 +45,9 @@ kotlin {
         }
     }
 }
+
+// No Compose Multiplatform composeResources are currently packaged in :shared; disable the iOS
+// resource sync task to avoid CMP 1.10.0 / Gradle 9.4 provider evaluation failures during Xcode builds.
+tasks.matching { it.name == "syncComposeResourcesForIos" }.configureEach {
+    enabled = false
+}

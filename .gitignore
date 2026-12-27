@@ -10,6 +10,10 @@
 .DS_Store
 /build
 /shared/build
+/iosApp/build
+*.xcuserdata
+xcuserdata/
+DerivedData/
 /captures
 .externalNativeBuild
 .cxx
