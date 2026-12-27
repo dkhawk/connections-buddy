@@ -88,7 +88,7 @@ data class CalibrationData(
          * Bump this value whenever the tutorial or core workflow changes materially so existing
          * users see the updated walkthrough once on their next launch.
          */
-        const val CURRENT_TUTORIAL_VERSION: Int = 1
+        const val CURRENT_TUTORIAL_VERSION: Int = 2
 
         fun profileKey(width: Int, height: Int): String = "${width}x${height}"
     }

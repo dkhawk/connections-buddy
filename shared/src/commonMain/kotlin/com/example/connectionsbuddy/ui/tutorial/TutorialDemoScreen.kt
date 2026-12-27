@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -98,6 +97,26 @@ internal fun createInitialDemoWords(): List<GameWord> {
     return shuffled.mapIndexed { index, text -> GameWord(id = index, text = text, color = WordColor.NONE) }
 }
 
+/**
+ * Reassigns [wordText] to [newColor], allowing direct moves between colors (or clearing when
+ * tapping the tile with the same color active). Enforces the 4-tile-per-color cap.
+ */
+internal fun reassignDemoWord(
+    words: List<GameWord>,
+    wordText: String,
+    newColor: WordColor
+): List<GameWord> {
+    if (newColor != WordColor.NONE) {
+        val current = words.find { it.text == wordText } ?: return words
+        if (current.color != newColor && words.count { it.color == newColor } >= 4) {
+            return words
+        }
+    }
+    return words.map { word ->
+        if (word.text == wordText) word.copy(color = newColor) else word
+    }
+}
+
 internal fun sortDemoWords(words: List<GameWord>, rowColors: List<WordColor> = DemoRowOrder): List<GameWord> {
     val result = MutableList<GameWord?>(16) { null }
     val remaining = words.toMutableList()
@@ -135,6 +154,12 @@ internal fun swapDemoRows(words: List<GameWord>, draggedIndex: Int, targetIndex:
 
 /**
  * Self-contained interactive tutorial simulation using an in-memory classic Connections puzzle.
+ * Demonstrates:
+ * - Solving colors in any order (starting with Yellow -> Green, not Purple first)
+ * - Switching active colors freely
+ * - Moving a tile directly from one color to another (`BASE`: Blue -> Purple)
+ * - Reordering rows via drag handles
+ *
  * Never touches the user's real saved [com.example.connectionsbuddy.data.GameState].
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -143,36 +168,40 @@ fun TutorialDemoScreen(
     appVersion: String,
     buildDate: String,
     onFinish: () -> Unit,
+    onBackToImportSteps: (() -> Unit)? = null,
     onSkip: () -> Unit
 ) {
     val registry = rememberTutorialTargetRegistry()
     val demoWords = remember { mutableStateListOf<GameWord>().apply { addAll(createInitialDemoWords()) } }
-    var activeColor by remember { mutableStateOf(WordColor.PURPLE) }
+    var activeColor by remember { mutableStateOf(WordColor.YELLOW) }
     var pulsedWordText by remember { mutableStateOf<String?>(null) }
     var demoStepIndex by remember { mutableIntStateOf(0) }
     var replayToken by remember { mutableIntStateOf(0) }
     var draggingRowIndex by remember { mutableStateOf<Int?>(null) }
     var dragShiftY by remember { mutableStateOf(0f) }
     var showCategoryLabels by remember { mutableStateOf(false) }
+    var statusCaption by remember { mutableStateOf<String?>(null) }
 
     val steps = remember(appVersion, buildDate) {
         listOf(
             TutorialStepSpec(
-                targetId = TutorialTargetIds.DEMO_HANDLE_PURPLE,
-                title = "Pick a group color",
-                description = "Each handle on the left sets the active color. Purple is selected here—tap any handle on a real puzzle to switch between Purple, Blue, Green, and Yellow.",
-                primaryLabel = "Assign Purple →"
-            ),
-            TutorialStepSpec(
-                targetId = TutorialTargetIds.DEMO_TOP_ROW,
-                title = "Watch a group snap together",
-                description = "Tap SNOW, FIRE, EYE, and BASE (all \"___ BALL\"). As you assign tiles to a color, they automatically gather into that color's row!",
-                primaryLabel = "Solve the Rest →"
+                targetId = TutorialTargetIds.DEMO_HANDLE_YELLOW,
+                title = "Solve in any order",
+                description = "Tap any color handle on the left to switch active colors anytime. You don't have to start with Purple—here we spotted Fruits first, so we start with Yellow.",
+                primaryLabel = "Assign Out of Order →"
             ),
             TutorialStepSpec(
                 targetId = null,
-                title = "Grouping the rest of the puzzle",
-                description = "Watch Blue (Card Suits), Green (Kitchen Utensils), and Yellow (Fruits) fill in. On real boards, tap a colored tile again to clear it.",
+                title = "Switch colors freely",
+                description = "Watch Yellow (Fruits) fill in first, then switch straight to Green (Kitchen Utensils). Solve whichever group clicks first!",
+                primaryLabel = "Move a Tile →",
+                placement = CalloutPlacement.BOTTOM,
+                dimBackground = false
+            ),
+            TutorialStepSpec(
+                targetId = null,
+                title = "Move tiles between colors",
+                description = "Switch colors and tap a colored tile to move it—watch BASE move from Blue to Purple. Tap with the same color to clear it.",
                 primaryLabel = "Reorder Rows →",
                 placement = CalloutPlacement.BOTTOM,
                 dimBackground = false
@@ -180,13 +209,13 @@ fun TutorialDemoScreen(
             TutorialStepSpec(
                 targetId = TutorialTargetIds.DEMO_HANDLE_GREEN,
                 title = "Drag handles to reorder rows",
-                description = "Need to swap two groups into reverse rainbow order? Grab any grip handle on the left and drag up or down to swap entire rows smoothly.",
+                description = "Grab any grip handle on the left and drag up or down to swap entire rows—great for putting groups into reverse rainbow order.",
                 primaryLabel = "Finish Demo →"
             ),
             TutorialStepSpec(
                 targetId = null,
                 title = "You're ready to play!",
-                description = "Double-tap any tile to edit text, or long-press to search the web. When importing a screenshot, you'll calibrate the crop box once per screen size and fix any red OCR warnings.",
+                description = "Double-tap any tile to edit text, or long-press to search the web. Tap ? on Home anytime to replay this full walkthrough.",
                 primaryLabel = "Done",
                 footerNote = "Version $appVersion · Built $buildDate",
                 placement = CalloutPlacement.BOTTOM,
@@ -200,20 +229,31 @@ fun TutorialDemoScreen(
     fun resetBoardToInitial() {
         demoWords.clear()
         demoWords.addAll(createInitialDemoWords())
-        activeColor = WordColor.PURPLE
+        activeColor = WordColor.YELLOW
         pulsedWordText = null
         draggingRowIndex = null
         dragShiftY = 0f
         showCategoryLabels = false
+        statusCaption = null
     }
 
     fun assignCategoryImmediately(category: DemoCategory) {
-        val wordSet = category.words.toSet()
-        for (i in demoWords.indices) {
-            if (demoWords[i].text in wordSet) {
-                demoWords[i] = demoWords[i].copy(color = category.color)
-            }
+        var updated = demoWords.toList()
+        category.words.forEach { wordText ->
+            updated = reassignDemoWord(updated, wordText, category.color)
         }
+        demoWords.clear()
+        demoWords.addAll(updated)
+    }
+
+    suspend fun animateAssign(wordText: String, color: WordColor, preDelayMs: Long = 220, postDelayMs: Long = 160) {
+        pulsedWordText = wordText
+        delay(preDelayMs)
+        val updated = reassignDemoWord(demoWords.toList(), wordText, color)
+        demoWords.clear()
+        demoWords.addAll(updated)
+        delay(postDelayMs)
+        pulsedWordText = null
     }
 
     // Drive the live simulation for each tutorial step.
@@ -221,58 +261,73 @@ fun TutorialDemoScreen(
         pulsedWordText = null
         draggingRowIndex = null
         dragShiftY = 0f
+        statusCaption = null
 
         when (demoStepIndex) {
             0 -> {
                 resetBoardToInitial()
+                activeColor = WordColor.YELLOW
             }
 
             1 -> {
+                // Solve Yellow first, then switch directly to Green (skipping Blue & Purple).
                 resetBoardToInitial()
-                activeColor = WordColor.PURPLE
-                val purpleWords = DemoCategories[0].words
+                activeColor = WordColor.YELLOW
+                statusCaption = "Starting with Yellow (FRUITS)"
                 delay(350)
-                purpleWords.forEach { targetWord ->
-                    pulsedWordText = targetWord
-                    delay(320)
-                    val idx = demoWords.indexOfFirst { it.text == targetWord }
-                    if (idx != -1) {
-                        demoWords[idx] = demoWords[idx].copy(color = WordColor.PURPLE)
-                    }
-                    delay(260)
-                    pulsedWordText = null
-                }
+                DemoCategories[3].words.forEach { animateAssign(it, WordColor.YELLOW) }
+                delay(400)
+                activeColor = WordColor.GREEN
+                statusCaption = "Switching straight to Green (KITCHEN UTENSILS)"
+                delay(400)
+                DemoCategories[2].words.forEach { animateAssign(it, WordColor.GREEN) }
+                statusCaption = "2 groups done — in any order!"
             }
 
             2 -> {
-                // Ensure purple is assigned before auto-playing the remaining 3 groups.
+                // Start with Yellow & Green solved, mistakenly assign BASE to Blue,
+                // then switch to Purple and move BASE straight from Blue -> Purple!
                 resetBoardToInitial()
-                assignCategoryImmediately(DemoCategories[0])
-                delay(250)
-                DemoCategories.drop(1).forEach { category ->
-                    activeColor = category.color
-                    delay(280)
-                    category.words.forEach { targetWord ->
-                        pulsedWordText = targetWord
-                        delay(180)
-                        val idx = demoWords.indexOfFirst { it.text == targetWord }
-                        if (idx != -1) {
-                            demoWords[idx] = demoWords[idx].copy(color = category.color)
-                        }
-                        delay(110)
-                        pulsedWordText = null
-                    }
-                    delay(250)
+                assignCategoryImmediately(DemoCategories[3]) // Yellow
+                assignCategoryImmediately(DemoCategories[2]) // Green
+
+                activeColor = WordColor.BLUE
+                statusCaption = "Assigning Blue..."
+                delay(300)
+                animateAssign("HEART", WordColor.BLUE, preDelayMs = 170, postDelayMs = 110)
+                animateAssign("SPADE", WordColor.BLUE, preDelayMs = 170, postDelayMs = 110)
+                animateAssign("DIAMOND", WordColor.BLUE, preDelayMs = 170, postDelayMs = 110)
+                statusCaption = "Oops! Putting BASE in Blue..."
+                animateAssign("BASE", WordColor.BLUE, preDelayMs = 260, postDelayMs = 550)
+
+                // Now switch active color to Purple and tap BASE right out of Blue!
+                activeColor = WordColor.PURPLE
+                statusCaption = "Switch to Purple & tap BASE to move it!"
+                delay(450)
+                animateAssign("BASE", WordColor.PURPLE, preDelayMs = 380, postDelayMs = 450)
+
+                // Finish Blue with CLUB, then finish Purple
+                activeColor = WordColor.BLUE
+                statusCaption = "Open slot in Blue — add CLUB"
+                delay(300)
+                animateAssign("CLUB", WordColor.BLUE, preDelayMs = 240, postDelayMs = 250)
+
+                activeColor = WordColor.PURPLE
+                statusCaption = "Finish Purple (___ BALL)"
+                delay(280)
+                listOf("SNOW", "FIRE", "EYE").forEach {
+                    animateAssign(it, WordColor.PURPLE, preDelayMs = 160, postDelayMs = 110)
                 }
                 showCategoryLabels = true
+                statusCaption = "All 4 groups solved!"
             }
 
             3 -> {
-                // Start with all 4 groups solved, then visually swap Green & Yellow and back.
                 resetBoardToInitial()
                 DemoCategories.forEach { assignCategoryImmediately(it) }
                 showCategoryLabels = false
                 activeColor = WordColor.GREEN
+                statusCaption = "Swapping Green ↔ Yellow rows..."
                 delay(550)
                 draggingRowIndex = 2
                 dragShiftY = 180f
@@ -283,7 +338,6 @@ fun TutorialDemoScreen(
                 draggingRowIndex = null
                 dragShiftY = 0f
                 delay(750)
-                // Swap back to reverse rainbow order
                 draggingRowIndex = 3
                 dragShiftY = -180f
                 delay(420)
@@ -294,6 +348,7 @@ fun TutorialDemoScreen(
                 dragShiftY = 0f
                 activeColor = WordColor.PURPLE
                 showCategoryLabels = true
+                statusCaption = null
             }
 
             4 -> {
@@ -301,6 +356,7 @@ fun TutorialDemoScreen(
                 DemoCategories.forEach { assignCategoryImmediately(it) }
                 activeColor = WordColor.PURPLE
                 showCategoryLabels = true
+                statusCaption = null
             }
         }
     }
@@ -354,112 +410,163 @@ fun TutorialDemoScreen(
             ) {
                 val isLandscape = maxWidth > maxHeight
                 val bottomReserved = when {
-                    step.placement == CalloutPlacement.BOTTOM && !isLandscape -> 236.dp
-                    step.placement == CalloutPlacement.BOTTOM && isLandscape -> 190.dp
+                    step.placement == CalloutPlacement.BOTTOM && !isLandscape -> 244.dp
+                    step.placement == CalloutPlacement.BOTTOM && isLandscape -> 196.dp
                     isLandscape -> 12.dp
                     else -> 20.dp
                 }
+
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
                             start = 10.dp,
                             end = 12.dp,
-                            top = if (isLandscape) 8.dp else 12.dp,
+                            top = if (isLandscape) 4.dp else 6.dp,
                             bottom = bottomReserved
                         )
-                        .tutorialTarget(registry, TutorialTargetIds.DEMO_BOARD),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    DemoRowOrder.forEachIndexed { rowIndex, rowColor ->
-                        val isDragging = draggingRowIndex == rowIndex
-                        val animatedShiftY by animateFloatAsState(
-                            targetValue = if (isDragging) dragShiftY else 0f,
-                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                            label = "demoDragY"
-                        )
-                        val rowWords = sortedWords.chunked(4).getOrNull(rowIndex) ?: emptyList()
-                        val rowCategory = DemoCategories.getOrNull(rowIndex)
-                        val handleTargetId = when (rowIndex) {
-                            0 -> TutorialTargetIds.DEMO_HANDLE_PURPLE
-                            1 -> TutorialTargetIds.DEMO_HANDLE_BLUE
-                            2 -> TutorialTargetIds.DEMO_HANDLE_GREEN
-                            else -> TutorialTargetIds.DEMO_HANDLE_YELLOW
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .zIndex(if (isDragging) 1f else 0f)
-                                .graphicsLayer {
-                                    translationY = animatedShiftY
-                                    if (isDragging) {
-                                        scaleX = 1.02f
-                                        scaleY = 1.02f
-                                    }
-                                }
-                                .then(
-                                    if (rowIndex == 0) {
-                                        Modifier.tutorialTarget(registry, TutorialTargetIds.DEMO_TOP_ROW)
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    // Live narration badge for out-of-order / move-tile steps
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = !statusCaption.isNullOrBlank(),
+                            enter = fadeIn(),
+                            exit = fadeOut()
                         ) {
-                            DemoDragHandle(
-                                rowColor = rowColor,
-                                isEmphasized = activeColor == rowColor || isDragging,
-                                modifier = Modifier
-                                    .tutorialTarget(if (isDragging) null else registry, handleTargetId)
-                                    .clickable { activeColor = rowColor }
-                            )
-
                             Box(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(activeColor.color.copy(alpha = 0.45f))
+                                    .border(1.dp, activeColor.accentColor.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 12.dp, vertical = 4.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxSize(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    rowWords.forEach { word ->
-                                        DemoWordTile(
-                                            word = word,
-                                            isPulsed = pulsedWordText == word.text,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxHeight()
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = statusCaption.orEmpty(),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        color = Color(0xFF1A365D),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                )
+                            }
+                        }
+                    }
 
-                                androidx.compose.animation.AnimatedVisibility(
-                                    visible = showCategoryLabels && rowCategory != null && rowWords.all { it.color == rowColor },
-                                    enter = fadeIn(),
-                                    exit = fadeOut(),
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .tutorialTarget(registry, TutorialTargetIds.DEMO_BOARD),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        DemoRowOrder.forEachIndexed { rowIndex, rowColor ->
+                            val isDragging = draggingRowIndex == rowIndex
+                            val animatedShiftY by animateFloatAsState(
+                                targetValue = if (isDragging) dragShiftY else 0f,
+                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                label = "demoDragY"
+                            )
+                            val rowWords = sortedWords.chunked(4).getOrNull(rowIndex) ?: emptyList()
+                            val rowCategory = DemoCategories.getOrNull(rowIndex)
+                            val handleTargetId = when (rowIndex) {
+                                0 -> TutorialTargetIds.DEMO_HANDLE_PURPLE
+                                1 -> TutorialTargetIds.DEMO_HANDLE_BLUE
+                                2 -> TutorialTargetIds.DEMO_HANDLE_GREEN
+                                else -> TutorialTargetIds.DEMO_HANDLE_YELLOW
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .zIndex(if (isDragging) 1f else 0f)
+                                    .graphicsLayer {
+                                        translationY = animatedShiftY
+                                        if (isDragging) {
+                                            scaleX = 1.02f
+                                            scaleY = 1.02f
+                                        }
+                                    }
+                                    .then(
+                                        if (rowIndex == 0) {
+                                            Modifier.tutorialTarget(registry, TutorialTargetIds.DEMO_TOP_ROW)
+                                        } else {
+                                            Modifier
+                                        }
+                                    ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                DemoDragHandle(
+                                    rowColor = rowColor,
+                                    isEmphasized = activeColor == rowColor || isDragging,
                                     modifier = Modifier
-                                        .align(Alignment.TopCenter)
-                                        .padding(top = 6.dp)
+                                        .tutorialTarget(if (isDragging) null else registry, handleTargetId)
+                                        .clickable { activeColor = rowColor }
+                                )
+
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
                                 ) {
-                                    rowCategory?.let { category ->
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(999.dp))
-                                                .background(Color.White.copy(alpha = 0.88f))
-                                                .padding(horizontal = 10.dp, vertical = 2.dp)
-                                        ) {
-                                            Text(
-                                                text = category.title,
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    color = rowColor.accentColor,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    letterSpacing = 0.6.sp
-                                                )
+                                    Row(
+                                        modifier = Modifier.fillMaxSize(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        rowWords.forEach { word ->
+                                            DemoWordTile(
+                                                word = word,
+                                                isPulsed = pulsedWordText == word.text,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxHeight()
+                                                    .clickable {
+                                                        val targetColor = if (word.color == activeColor) {
+                                                            WordColor.NONE
+                                                        } else {
+                                                            activeColor
+                                                        }
+                                                        val updated = reassignDemoWord(
+                                                            demoWords.toList(),
+                                                            word.text,
+                                                            targetColor
+                                                        )
+                                                        demoWords.clear()
+                                                        demoWords.addAll(updated)
+                                                    }
                                             )
+                                        }
+                                    }
+
+                                    androidx.compose.animation.AnimatedVisibility(
+                                        visible = showCategoryLabels && rowCategory != null && rowWords.all { it.color == rowColor },
+                                        enter = fadeIn(),
+                                        exit = fadeOut(),
+                                        modifier = Modifier
+                                            .align(Alignment.TopCenter)
+                                            .padding(top = 6.dp)
+                                    ) {
+                                        rowCategory?.let { category ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(Color.White.copy(alpha = 0.88f))
+                                                    .padding(horizontal = 10.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = category.title,
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        color = rowColor.accentColor,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        letterSpacing = 0.6.sp
+                                                    )
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -483,9 +590,9 @@ fun TutorialDemoScreen(
                 }
             },
             onBack = if (demoStepIndex > 0) {
-                { demoStepIndex-- }
+                { demoStepIndex -= 1 }
             } else {
-                null
+                onBackToImportSteps
             },
             onSkip = onSkip,
             secondaryActionLabel = if (demoStepIndex in 1..3) "Replay" else null,

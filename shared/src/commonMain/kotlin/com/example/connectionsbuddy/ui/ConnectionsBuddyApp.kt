@@ -33,10 +33,12 @@ import com.example.connectionsbuddy.ui.home.HomeScreen
 import com.example.connectionsbuddy.ui.ocr.ManualEditScreen
 import com.example.connectionsbuddy.ui.ocr.OcrReviewScreen
 import com.example.connectionsbuddy.ui.tutorial.TutorialDemoScreen
+import com.example.connectionsbuddy.ui.tutorial.TutorialImportStepsScreen
 import kotlinx.coroutines.launch
 
 private sealed interface AppScreen {
     data object Home : AppScreen
+    data object TutorialImport : AppScreen
     data object TutorialDemo : AppScreen
     data object Calibrate : AppScreen
     data class ReviewOcr(val words: List<String>) : AppScreen
@@ -166,9 +168,25 @@ fun ConnectionsBuddyApp(
                     onStartTutorial = { showHomeTutorial = true },
                     onStartDemoPuzzle = {
                         showHomeTutorial = false
-                        backStack.add(AppScreen.TutorialDemo)
+                        backStack.add(AppScreen.TutorialImport)
                     },
                     onDismissTutorial = { markTutorialSeen() }
+                )
+            }
+
+            AppScreen.TutorialImport -> {
+                TutorialImportStepsScreen(
+                    onContinueToBoardDemo = {
+                        backStack.add(AppScreen.TutorialDemo)
+                    },
+                    onBackToHome = {
+                        popToHome()
+                        showHomeTutorial = true
+                    },
+                    onSkip = {
+                        markTutorialSeen()
+                        popToHome()
+                    }
                 )
             }
 
@@ -180,6 +198,7 @@ fun ConnectionsBuddyApp(
                         markTutorialSeen()
                         popToHome()
                     },
+                    onBackToImportSteps = { pop() },
                     onSkip = {
                         markTutorialSeen()
                         popToHome()

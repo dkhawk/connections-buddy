@@ -92,8 +92,8 @@ fun HomeScreen(
                 TutorialStepSpec(
                     targetId = TutorialTargetIds.HOME_HELP_ICON,
                     title = "Replay this tour anytime",
-                    description = "Tap the ? icon whenever you want a refresher or to replay the sample puzzle. Ready to watch one get solved?",
-                    primaryLabel = "Try Demo Puzzle →"
+                    description = "Tap the ? icon whenever you want a refresher. Next, see how to crop a screenshot, fix OCR errors, and play a sample puzzle.",
+                    primaryLabel = "Screenshot Steps →"
                 )
             )
         }

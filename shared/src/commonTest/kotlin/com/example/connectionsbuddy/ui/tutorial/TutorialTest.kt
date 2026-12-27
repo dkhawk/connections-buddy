@@ -21,6 +21,13 @@ class TutorialTest {
     }
 
     @Test
+    fun tutorialTriggersWhenUpdatedFromOlderVersion() {
+        val previousVersionSeen = CalibrationData(lastSeenTutorialVersion = 1)
+        assertTrue(CalibrationData.CURRENT_TUTORIAL_VERSION >= 2)
+        assertTrue(previousVersionSeen.shouldShowTutorial())
+    }
+
+    @Test
     fun tutorialTriggersOnlyWhenVersionBumped() {
         val seen = CalibrationData(lastSeenTutorialVersion = CalibrationData.CURRENT_TUTORIAL_VERSION)
 
@@ -39,6 +46,51 @@ class TutorialTest {
 
         assertEquals(CalibrationData.CURRENT_TUTORIAL_VERSION, updated.lastSeenTutorialVersion)
         assertFalse(updated.shouldShowTutorial())
+    }
+
+    @Test
+    fun ocrDemoFixesFlaggedSpellingAndImageTiles() {
+        val initial = createInitialDemoOcrTiles()
+        assertEquals(16, initial.size)
+        assertEquals(2, initial.count { it.isFlagged })
+
+        val spellingFixed = applyDemoSpellingFix(initial)
+        assertEquals("BANANA", spellingFixed[1].text)
+        assertFalse(spellingFixed[1].isFlagged)
+        assertTrue(spellingFixed[1].isFixed)
+        assertEquals(1, spellingFixed.count { it.isFlagged })
+
+        val bothFixed = applyDemoImageFix(spellingFixed)
+        assertTrue(bothFixed[5].isImageTile)
+        assertFalse(bothFixed[5].isFlagged)
+        assertTrue(bothFixed[5].isFixed)
+        assertEquals(0, bothFixed.count { it.isFlagged })
+    }
+
+    @Test
+    fun reassignDemoWordMovesTilesBetweenColorsAndEnforcesCap() {
+        var words = createInitialDemoWords()
+        listOf("HEART", "SPADE", "DIAMOND", "BASE").forEach {
+            words = reassignDemoWord(words, it, WordColor.BLUE)
+        }
+        assertEquals(4, words.count { it.color == WordColor.BLUE })
+
+        // Fifth tile cannot enter a full Blue group.
+        val capped = reassignDemoWord(words, "CLUB", WordColor.BLUE)
+        assertEquals(WordColor.NONE, capped.first { it.text == "CLUB" }.color)
+
+        // Moving BASE straight from Blue -> Purple frees a Blue slot for CLUB.
+        val moved = reassignDemoWord(words, "BASE", WordColor.PURPLE)
+        assertEquals(WordColor.PURPLE, moved.first { it.text == "BASE" }.color)
+        assertEquals(3, moved.count { it.color == WordColor.BLUE })
+
+        val completedBlue = reassignDemoWord(moved, "CLUB", WordColor.BLUE)
+        assertEquals(4, completedBlue.count { it.color == WordColor.BLUE })
+        assertEquals(WordColor.BLUE, completedBlue.first { it.text == "CLUB" }.color)
+
+        // Clearing returns tile to NONE.
+        val cleared = reassignDemoWord(completedBlue, "CLUB", WordColor.NONE)
+        assertEquals(WordColor.NONE, cleared.first { it.text == "CLUB" }.color)
     }
 
     @Test
