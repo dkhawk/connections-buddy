@@ -4,6 +4,9 @@ import SwiftUI
 import UIKit
 
 final class AppBridge: ObservableObject {
+    private static let appGroupId = "group.com.sphericalchickens.connectionsbuddy"
+    private static let pendingImageKey = "pending_shared_image_filename"
+
     @Published var isShowingPhotoPicker = false
     let controller: IosAppController
 
@@ -28,10 +31,39 @@ final class AppBridge: ObservableObject {
         guard let url else { return }
         controller.setIncomingImage(imageRef: url.absoluteString)
     }
+
+    func checkPendingSharedImage() {
+        guard let defaults = UserDefaults(suiteName: Self.appGroupId),
+              let filename = defaults.string(forKey: Self.pendingImageKey),
+              !filename.isEmpty,
+              let containerURL = FileManager.default.containerURL(
+                  forSecurityApplicationGroupIdentifier: Self.appGroupId
+              ) else {
+            return
+        }
+
+        let sharedURL = containerURL.appendingPathComponent(filename)
+        defaults.removeObject(forKey: Self.pendingImageKey)
+        defaults.synchronize()
+
+        guard FileManager.default.fileExists(atPath: sharedURL.path) else { return }
+        let tempURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(filename)
+        do {
+            if FileManager.default.fileExists(atPath: tempURL.path) {
+                try FileManager.default.removeItem(at: tempURL)
+            }
+            try FileManager.default.copyItem(at: sharedURL, to: tempURL)
+            try? FileManager.default.removeItem(at: sharedURL)
+            controller.setIncomingImage(imageRef: tempURL.absoluteString)
+        } catch {
+            controller.setIncomingImage(imageRef: sharedURL.absoluteString)
+        }
+    }
 }
 
 struct ContentView: View {
     @StateObject private var bridge = AppBridge()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ComposeView(controller: bridge.controller)
@@ -40,6 +72,17 @@ struct ContentView: View {
                 PhotoPicker { url in
                     bridge.handlePickedImageURL(url)
                 }
+            }
+            .onOpenURL { _ in
+                bridge.checkPendingSharedImage()
+            }
+            .onChange(of: scenePhase) { newPhase in
+                if newPhase == .active {
+                    bridge.checkPendingSharedImage()
+                }
+            }
+            .onAppear {
+                bridge.checkPendingSharedImage()
             }
     }
 }

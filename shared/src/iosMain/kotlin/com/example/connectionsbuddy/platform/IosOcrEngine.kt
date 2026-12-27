@@ -6,7 +6,12 @@ import com.example.connectionsbuddy.data.CalibrationData
 import com.example.connectionsbuddy.ocr.OcrTextBox
 import com.example.connectionsbuddy.ocr.assembleGridWords
 import kotlinx.cinterop.CValue
+import kotlinx.cinterop.ObjCObjectVar
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
 import kotlinx.cinterop.useContents
+import kotlinx.cinterop.value
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -18,6 +23,7 @@ import platform.CoreGraphics.CGImageRelease
 import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSDate
 import platform.Foundation.NSDocumentDirectory
+import platform.Foundation.NSError
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSURL
@@ -35,6 +41,7 @@ import platform.Vision.VNRecognizeTextRequest
 import platform.Vision.VNRecognizedText
 import platform.Vision.VNRecognizedTextObservation
 import platform.Vision.VNRequestTextRecognitionLevelAccurate
+import platform.Vision.VNRequestTextRecognitionLevelFast
 
 /**
  * Native iOS implementation of [OcrEngine] using Apple Vision (`VNRecognizeTextRequest`)
@@ -52,10 +59,14 @@ class IosOcrEngine : OcrEngine {
     override suspend fun getImageDimensions(imageRef: String): ImageDimensions? =
         withContext(Dispatchers.IO) {
             val image = loadUprightImage(imageRef) ?: return@withContext null
-            val cgImage = image.CGImage ?: return@withContext null
-            val width = CGImageGetWidth(cgImage).toInt()
-            val height = CGImageGetHeight(cgImage).toInt()
-            if (width > 0 && height > 0) ImageDimensions(width, height) else null
+            val cgImage = image.CGImage
+            if (cgImage != null) {
+                val width = CGImageGetWidth(cgImage).toInt()
+                val height = CGImageGetHeight(cgImage).toInt()
+                if (width > 0 && height > 0) return@withContext ImageDimensions(width, height)
+            }
+            val (w, h) = image.size.useContents { (width * image.scale).toInt() to (height * image.scale).toInt() }
+            if (w > 0 && h > 0) ImageDimensions(w, h) else null
         }
 
     override suspend fun cropAndSaveImage(
@@ -84,6 +95,15 @@ class IosOcrEngine : OcrEngine {
         ) ?: return@withContext null
 
         try {
+            val fm = NSFileManager.defaultManager
+            if (documentsDir.isNotBlank() && !fm.fileExistsAtPath(documentsDir)) {
+                fm.createDirectoryAtPath(
+                    path = documentsDir,
+                    withIntermediateDirectories = true,
+                    attributes = null,
+                    error = null
+                )
+            }
             val croppedImage = UIImage.imageWithCGImage(croppedRef)
             val pngData = UIImagePNGRepresentation(croppedImage) ?: return@withContext null
             val outPath = "$documentsDir/cropped_grid.png"
@@ -171,15 +191,11 @@ class IosOcrEngine : OcrEngine {
             val height = CGImageGetHeight(cgImage).toInt()
             if (width <= 0 || height <= 0) return@withContext List(16) { "" }
 
-            val request = VNRecognizeTextRequest()
-            request.recognitionLevel = VNRequestTextRecognitionLevelAccurate
-            request.usesLanguageCorrection = false
+            val results = performTextRecognition(cgImage, VNRequestTextRecognitionLevelAccurate, cpuOnly = false)
+                ?: performTextRecognition(cgImage, VNRequestTextRecognitionLevelAccurate, cpuOnly = true)
+                ?: performTextRecognition(cgImage, VNRequestTextRecognitionLevelFast, cpuOnly = true)
+                ?: return@withContext List(16) { "" }
 
-            val handler = VNImageRequestHandler(cGImage = cgImage, options = emptyMap<Any?, Any?>())
-            val performed = handler.performRequests(listOf(request), error = null)
-            if (!performed) return@withContext List(16) { "" }
-
-            val results = request.results ?: return@withContext List(16) { "" }
             val boxes = mutableListOf<OcrTextBox<String>>()
 
             results.forEach { rawObs ->
@@ -212,6 +228,27 @@ class IosOcrEngine : OcrEngine {
 
             assembleGridWords(boxes, width, height)
         }
+
+    private fun performTextRecognition(
+        cgImage: CGImageRef,
+        level: Long,
+        cpuOnly: Boolean
+    ): List<*>? = memScoped {
+        val request = VNRecognizeTextRequest()
+        request.recognitionLevel = level
+        request.usesLanguageCorrection = false
+        request.usesCPUOnly = cpuOnly
+
+        val errorPtr = alloc<ObjCObjectVar<NSError?>>()
+        val handler = VNImageRequestHandler(cGImage = cgImage, options = emptyMap<Any?, Any?>())
+        val performed = handler.performRequests(listOf(request), error = errorPtr.ptr)
+        val results = request.results
+        if (performed && !results.isNullOrEmpty()) {
+            results
+        } else {
+            null
+        }
+    }
 
     private fun resolveFilePath(imageRef: String): String? {
         if (imageRef.isBlank()) return null
