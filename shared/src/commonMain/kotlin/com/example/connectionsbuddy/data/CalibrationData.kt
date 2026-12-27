@@ -17,8 +17,15 @@ data class CalibrationData(
     val bottomRatio: Float = 0.8f,
     val leftRatio: Float = 0.1f,
     val rightRatio: Float = 0.9f,
-    val profiles: Map<String, CropRegion> = emptyMap()
+    val profiles: Map<String, CropRegion> = emptyMap(),
+    val lastSeenTutorialVersion: Int = 0
 ) {
+    /**
+     * Returns true when the interactive tutorial should launch automatically (first run or after
+     * [CURRENT_TUTORIAL_VERSION] is bumped).
+     */
+    fun shouldShowTutorial(currentVersion: Int = CURRENT_TUTORIAL_VERSION): Boolean =
+        lastSeenTutorialVersion < currentVersion
     /**
      * Returns the saved [CropRegion] for the given screenshot dimensions.
      *
@@ -76,6 +83,12 @@ data class CalibrationData(
 
     companion object {
         private const val ASPECT_RATIO_MATCH_TOLERANCE = 0.02f
+
+        /**
+         * Bump this value whenever the tutorial or core workflow changes materially so existing
+         * users see the updated walkthrough once on their next launch.
+         */
+        const val CURRENT_TUTORIAL_VERSION: Int = 1
 
         fun profileKey(width: Int, height: Int): String = "${width}x${height}"
     }

@@ -80,7 +80,7 @@ jobs:
           EOF
 
       - name: Test and build release AAB and APK
-        run: ./gradlew :app:testDebugUnitTest :app:bundleRelease :app:assembleRelease
+        run: ./gradlew :shared:testAndroidHostTest :app:testDebugUnitTest :app:bundleRelease :app:assembleRelease
 
       - name: Attach AAB and APK to GitHub Release
         env:

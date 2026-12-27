@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.example.connectionsbuddy.data.CalibrationData
 import com.example.connectionsbuddy.platform.ExternalActions
 import com.example.connectionsbuddy.platform.OcrEngine
 import com.example.connectionsbuddy.platform.StateRepository
@@ -31,10 +32,12 @@ import com.example.connectionsbuddy.ui.game.GameViewModel
 import com.example.connectionsbuddy.ui.home.HomeScreen
 import com.example.connectionsbuddy.ui.ocr.ManualEditScreen
 import com.example.connectionsbuddy.ui.ocr.OcrReviewScreen
+import com.example.connectionsbuddy.ui.tutorial.TutorialDemoScreen
 import kotlinx.coroutines.launch
 
 private sealed interface AppScreen {
     data object Home : AppScreen
+    data object TutorialDemo : AppScreen
     data object Calibrate : AppScreen
     data class ReviewOcr(val words: List<String>) : AppScreen
     data class EditWords(val words: List<String>) : AppScreen
@@ -73,12 +76,29 @@ fun ConnectionsBuddyApp(
     var selectedGameImagePaths by remember { mutableStateOf<List<String?>>(emptyList()) }
     var isExtracting by remember { mutableStateOf(false) }
     var gameSessionCounter by remember { mutableStateOf(0) }
+    var showHomeTutorial by remember { mutableStateOf(false) }
+    var didCheckAutoTutorial by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    fun markTutorialSeen() {
+        showHomeTutorial = false
+        scope.launch {
+            stateRepository.updateCalibration { current ->
+                if (current.lastSeenTutorialVersion < CalibrationData.CURRENT_TUTORIAL_VERSION) {
+                    current.copy(lastSeenTutorialVersion = CalibrationData.CURRENT_TUTORIAL_VERSION)
+                } else {
+                    current
+                }
+            }
+        }
+    }
+
     LaunchedEffect(incomingImageRef) {
         if (!incomingImageRef.isNullOrBlank()) {
+            showHomeTutorial = false
+            didCheckAutoTutorial = true
             currentImageRef = incomingImageRef
             croppedImageRef = null
             cellImagePaths = emptyList()
@@ -87,6 +107,16 @@ fun ConnectionsBuddyApp(
             backStack.add(AppScreen.Home)
             backStack.add(AppScreen.Calibrate)
             onClearIncomingImage()
+        }
+    }
+
+    LaunchedEffect(calibrationData) {
+        val data = calibrationData ?: return@LaunchedEffect
+        if (!didCheckAutoTutorial && backStack.lastOrNull() == AppScreen.Home && incomingImageRef.isNullOrBlank()) {
+            didCheckAutoTutorial = true
+            if (data.shouldShowTutorial()) {
+                showHomeTutorial = true
+            }
         }
     }
 
@@ -104,8 +134,10 @@ fun ConnectionsBuddyApp(
     val currentScreen = backStack.lastOrNull() ?: AppScreen.Home
     val canGoBack = backStack.size > 1
 
-    LaunchedEffect(canGoBack) {
-        onBackHandlerChanged?.invoke(canGoBack) { pop() }
+    LaunchedEffect(canGoBack, showHomeTutorial) {
+        onBackHandlerChanged?.invoke(canGoBack || showHomeTutorial) {
+            if (showHomeTutorial) markTutorialSeen() else pop()
+        }
     }
 
     Scaffold(
@@ -129,6 +161,28 @@ fun ConnectionsBuddyApp(
                                 sessionKey = gameSessionCounter
                             )
                         )
+                    },
+                    showTutorial = showHomeTutorial,
+                    onStartTutorial = { showHomeTutorial = true },
+                    onStartDemoPuzzle = {
+                        showHomeTutorial = false
+                        backStack.add(AppScreen.TutorialDemo)
+                    },
+                    onDismissTutorial = { markTutorialSeen() }
+                )
+            }
+
+            AppScreen.TutorialDemo -> {
+                TutorialDemoScreen(
+                    appVersion = appVersion,
+                    buildDate = buildDate,
+                    onFinish = {
+                        markTutorialSeen()
+                        popToHome()
+                    },
+                    onSkip = {
+                        markTutorialSeen()
+                        popToHome()
                     }
                 )
             }
