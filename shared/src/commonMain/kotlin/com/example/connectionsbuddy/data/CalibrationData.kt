@@ -18,7 +18,8 @@ data class CalibrationData(
     val leftRatio: Float = 0.1f,
     val rightRatio: Float = 0.9f,
     val profiles: Map<String, CropRegion> = emptyMap(),
-    val lastSeenTutorialVersion: Int = 0
+    val lastSeenTutorialVersion: Int = 0,
+    val resumeGameOnLaunch: Boolean = false
 ) {
     /**
      * Returns true when the interactive tutorial should launch automatically (first run or after

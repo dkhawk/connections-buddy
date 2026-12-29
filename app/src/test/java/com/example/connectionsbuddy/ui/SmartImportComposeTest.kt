@@ -313,4 +313,63 @@ class SmartImportComposeTest {
         composeRule.onNodeWithText("APPLE").assertIsDisplayed()
         composeRule.onNodeWithText("Clear Board").assertIsDisplayed()
     }
+
+    @Test
+    fun coldStartResumesActiveSolveAndBackClearsAutoResumeFlag() {
+        val words = listOf(
+            "APPLE", "MANGO", "PEACH", "PLUM",
+            "FORK", "SPOON", "WHISK", "TONGS",
+            "HEART", "SPADE", "CLUB", "DIAMOND",
+            "SNOW", "FIRE", "EYE", "BASE"
+        )
+        val repo = FakeStateRepo(
+            initialCalibration = CalibrationData(
+                lastSeenTutorialVersion = CalibrationData.CURRENT_TUTORIAL_VERSION,
+                resumeGameOnLaunch = true
+            ),
+            initialGame = GameState(
+                words = words.mapIndexed { idx, text ->
+                    com.example.connectionsbuddy.data.SavedWord(idx, text, com.example.connectionsbuddy.ui.game.WordColor.NONE)
+                }
+            )
+        )
+
+        composeRule.setContent {
+            ConnectionsBuddyTheme {
+                ConnectionsBuddyApp(
+                    stateRepository = repo,
+                    ocrEngine = FakeOcrEngine(extractedWords = words),
+                    wordChecker = FakeWordChecker(emptyMap()),
+                    externalActions = noOpExternalActions,
+                    appVersion = "1.2.0",
+                    buildDate = "Dec 29, 2026",
+                    incomingImageRef = null,
+                    onPickImage = {}
+                )
+            }
+        }
+
+        // Cold launch drops straight back into the solve in progress.
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            try {
+                composeRule.onNodeWithText("APPLE").assertIsDisplayed()
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+        composeRule.onNodeWithText("Clear Board").assertIsDisplayed()
+
+        // Pressing Back goes to Home and clears resumeGameOnLaunch.
+        composeRule.onNodeWithText("Back").performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            try {
+                composeRule.onNodeWithText("Open Image").assertIsDisplayed()
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+        org.junit.Assert.assertFalse(repo.calibrationFlow.value.resumeGameOnLaunch)
+    }
 }

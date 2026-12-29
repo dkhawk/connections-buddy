@@ -126,6 +126,7 @@ fun ConnectionsBuddyApp(
     var gameSessionCounter by rememberSaveable { mutableStateOf(0) }
     var showHomeTutorial by rememberSaveable { mutableStateOf(false) }
     var didCheckAutoTutorial by rememberSaveable { mutableStateOf(false) }
+    var didCheckAutoResume by rememberSaveable { mutableStateOf(false) }
 
     val cellImagePaths = remember(cellImagePathsJson) { decodeStringList(cellImagePathsJson) }
     val selectedGameImagePaths = remember(selectedGameImagePathsJson) { decodeNullableStringList(selectedGameImagePathsJson) }
@@ -160,6 +161,18 @@ fun ConnectionsBuddyApp(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    fun setResumeGameOnLaunch(enabled: Boolean) {
+        scope.launch {
+            stateRepository.updateCalibration { current ->
+                if (current.resumeGameOnLaunch != enabled) {
+                    current.copy(resumeGameOnLaunch = enabled)
+                } else {
+                    current
+                }
+            }
+        }
+    }
+
     val currentScreen = backStack.lastOrNull() ?: AppScreen.Home
     LaunchedEffect(currentScreen) {
         savedScreenTag = currentScreen.toTag()
@@ -167,6 +180,9 @@ fun ConnectionsBuddyApp(
             reviewWordsJson = encodeStringList(currentScreen.words)
         } else if (currentScreen is AppScreen.EditWords) {
             reviewWordsJson = encodeStringList(currentScreen.words)
+        } else if (currentScreen is AppScreen.Game) {
+            didCheckAutoResume = true
+            setResumeGameOnLaunch(true)
         }
     }
 
@@ -247,6 +263,7 @@ fun ConnectionsBuddyApp(
         if (!imageRef.isNullOrBlank()) {
             showHomeTutorial = false
             didCheckAutoTutorial = true
+            didCheckAutoResume = true
             currentImageRef = imageRef
             croppedImageRef = null
             cellImagePathsJson = ""
@@ -279,8 +296,24 @@ fun ConnectionsBuddyApp(
         }
     }
 
-    LaunchedEffect(calibrationData) {
+    LaunchedEffect(calibrationData, savedGameState) {
         val data = calibrationData ?: return@LaunchedEffect
+        val game = savedGameState ?: return@LaunchedEffect
+        if (!didCheckAutoResume && backStack.lastOrNull() == AppScreen.Home && incomingImageRef.isNullOrBlank() && !isExtracting) {
+            didCheckAutoResume = true
+            val hasSavedBoard = game.words.size == 16 && game.words.any { it.text.isNotBlank() || !it.imagePath.isNullOrBlank() }
+            if (data.resumeGameOnLaunch && hasSavedBoard && !data.shouldShowTutorial()) {
+                gameSessionCounter++
+                backStack.add(
+                    AppScreen.Game(
+                        extractedWords = emptyList(),
+                        extractedImagePaths = emptyList(),
+                        sessionKey = gameSessionCounter
+                    )
+                )
+                return@LaunchedEffect
+            }
+        }
         if (!didCheckAutoTutorial && backStack.lastOrNull() == AppScreen.Home && incomingImageRef.isNullOrBlank() && !isExtracting) {
             didCheckAutoTutorial = true
             if (data.shouldShowTutorial()) {
@@ -311,7 +344,14 @@ fun ConnectionsBuddyApp(
 
     LaunchedEffect(canGoBack, showHomeTutorial) {
         onBackHandlerChanged?.invoke(canGoBack || showHomeTutorial) {
-            if (showHomeTutorial) markTutorialSeen() else pop()
+            when {
+                showHomeTutorial -> markTutorialSeen()
+                backStack.lastOrNull() is AppScreen.Game -> {
+                    setResumeGameOnLaunch(false)
+                    popToHome()
+                }
+                else -> pop()
+            }
         }
     }
 
@@ -496,7 +536,12 @@ fun ConnectionsBuddyApp(
                     } else {
                         null
                     },
-                    onBack = { pop() }
+                    onBack = {
+                        // Leaving the board via Back returns to Home and stops auto-resuming
+                        // straight into this board until the user opens/imports a game again.
+                        setResumeGameOnLaunch(false)
+                        popToHome()
+                    }
                 )
             }
         }
