@@ -1,5 +1,9 @@
 package com.example.connectionsbuddy.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -174,6 +178,59 @@ class SmartImportComposeTest {
 
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Calibrate Grid").assertIsDisplayed()
+    }
+
+    @Test
+    fun clearingIncomingImageRefDoesNotCancelAsyncImport() {
+        val savedCalibration = CalibrationData(
+            lastSeenTutorialVersion = CalibrationData.CURRENT_TUTORIAL_VERSION
+        ).withCropRegionForSize(1080, 2364, CropRegion(0.2f, 0.7f, 0.05f, 0.95f))
+
+        val words = listOf(
+            "APPLE", "MANGO", "PEACH", "PLUM",
+            "FORK", "SPOON", "WHISK", "TONGS",
+            "HEART", "SPADE", "CLUB", "DIAMOND",
+            "SNOW", "FIRE", "EYE", "BASE"
+        )
+
+        val slowOcr = object : OcrEngine {
+            override suspend fun getImageDimensions(imageRef: String): ImageDimensions {
+                kotlinx.coroutines.delay(50)
+                return ImageDimensions(1080, 2364)
+            }
+            override suspend fun cropAndSaveImage(imageRef: String, calibrationData: CalibrationData): String = "file:///cropped.png"
+            override suspend fun sliceGridCells(croppedImageRef: String): List<String> = List(16) { "file:///cell_$it.png" }
+            override suspend fun cleanupUnusedCellDirectories(keepPaths: Collection<String>) = Unit
+            override suspend fun extractWords(croppedImageRef: String): List<String> = words
+        }
+
+        composeRule.setContent {
+            ConnectionsBuddyTheme {
+                var incoming by remember { mutableStateOf<String?>("content://test/picked.png") }
+                ConnectionsBuddyApp(
+                    stateRepository = FakeStateRepo(savedCalibration),
+                    ocrEngine = slowOcr,
+                    wordChecker = FakeWordChecker(emptyMap()),
+                    externalActions = noOpExternalActions,
+                    appVersion = "1.2.0",
+                    buildDate = "Dec 29, 2026",
+                    incomingImageRef = incoming,
+                    onClearIncomingImage = { incoming = null },
+                    onPickImage = {}
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            try {
+                composeRule.onNodeWithText("APPLE").assertIsDisplayed()
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+        composeRule.onNodeWithText("APPLE").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Outline grid").assertIsDisplayed()
     }
 
     @Test

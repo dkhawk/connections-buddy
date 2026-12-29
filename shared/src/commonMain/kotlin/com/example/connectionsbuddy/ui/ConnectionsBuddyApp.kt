@@ -254,20 +254,27 @@ fun ConnectionsBuddyApp(
             reviewWordsJson = ""
             backStack.clear()
             backStack.add(AppScreen.Home)
+            // Clear incomingImageRef synchronously, then run the suspend import work in `scope`
+            // so clearing the trigger never cancels getImageDimensions / OCR mid-flight.
             onClearIncomingImage()
 
-            val currentCalibration = calibrationData ?: stateRepository.calibrationData.first()
-            val dims = ocrEngine.getImageDimensions(imageRef)
-            val hasKnownBox = dims != null && currentCalibration.hasSavedProfileForSize(dims.width, dims.height)
+            scope.launch {
+                isExtracting = true
+                extractingMessage = "Reading image..."
+                val currentCalibration = calibrationData ?: stateRepository.calibrationData.first()
+                val dims = ocrEngine.getImageDimensions(imageRef)
+                val hasKnownBox = dims != null && currentCalibration.hasSavedProfileForSize(dims.width, dims.height)
 
-            if (hasKnownBox) {
-                runExtractionAndRoute(
-                    imageRef = imageRef,
-                    calibration = currentCalibration,
-                    allowAutoSkipReview = true
-                )
-            } else {
-                backStack.add(AppScreen.Calibrate)
+                if (hasKnownBox) {
+                    runExtractionAndRoute(
+                        imageRef = imageRef,
+                        calibration = currentCalibration,
+                        allowAutoSkipReview = true
+                    )
+                } else {
+                    isExtracting = false
+                    backStack.add(AppScreen.Calibrate)
+                }
             }
         }
     }
