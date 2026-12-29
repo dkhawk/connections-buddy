@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -53,6 +54,7 @@ fun OcrReviewScreen(
     isExtracting: Boolean = false,
     onValidateWords: suspend (List<String>, Set<Int>) -> Map<Int, WordValidationIssue> = { _, _ -> emptyMap() },
     onBack: () -> Unit = {},
+    onRecrop: (() -> Unit)? = null,
     onEditWords: (List<String>, List<String?>) -> Unit,
     onContinueToGame: (List<String>, List<String?>) -> Unit
 ) {
@@ -236,6 +238,17 @@ fun OcrReviewScreen(
                             contentDescription = "Back",
                             tint = Color(0xFF1A365D)
                         )
+                    }
+                },
+                actions = {
+                    if (onRecrop != null) {
+                        IconButton(onClick = onRecrop) {
+                            Icon(
+                                imageVector = Icons.Outlined.Crop,
+                                contentDescription = "Outline grid",
+                                tint = Color(0xFF6A9BF1)
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
