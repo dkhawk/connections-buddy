@@ -2,6 +2,7 @@ package com.example.connectionsbuddy.ui.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -9,8 +10,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,6 +27,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.connectionsbuddy.data.ReminderSettings
+import com.example.connectionsbuddy.platform.DailyPlayStatus
 import com.example.connectionsbuddy.ui.theme.ConnectionsBuddyTheme
 import com.example.connectionsbuddy.ui.tutorial.TutorialStepSpec
 import com.example.connectionsbuddy.ui.tutorial.SpotlightOverlay
@@ -46,13 +51,21 @@ fun HomeScreen(
     buildDate: String,
     onOpenImage: () -> Unit,
     onResumeGame: () -> Unit,
+    onOpenConnectionsGame: () -> Unit = {},
     showTutorial: Boolean = false,
     onStartTutorial: () -> Unit = {},
     onStartDemoPuzzle: () -> Unit = {},
-    onDismissTutorial: () -> Unit = {}
+    onDismissTutorial: () -> Unit = {},
+    reminderSettings: ReminderSettings = ReminderSettings(),
+    dailyPlayStatus: DailyPlayStatus = DailyPlayStatus.NOT_PLAYED_TODAY,
+    notificationPermissionDenied: Boolean = false,
+    onRequestNotificationPermission: ((Boolean) -> Unit) -> Unit = { it(true) },
+    onUpdateReminderSettings: (ReminderSettings) -> Unit = {},
+    onOpenSettings: (() -> Unit)? = null
 ) {
     val tutorialRegistry = rememberTutorialTargetRegistry()
     var tutorialStepIndex by remember(showTutorial) { mutableStateOf(0) }
+    var showSettingsDialog by remember { mutableStateOf(false) }
 
     val tutorialSteps = remember(hasPreviousGame, appVersion, buildDate) {
         buildList {
@@ -106,6 +119,21 @@ fun HomeScreen(
                 TopAppBar(
                     title = {},
                     actions = {
+                        IconButton(
+                            onClick = {
+                                if (onOpenSettings != null) {
+                                    onOpenSettings()
+                                } else {
+                                    showSettingsDialog = true
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = "Reminder settings",
+                                tint = Navy
+                            )
+                        }
                         IconButton(
                             onClick = onStartTutorial,
                             modifier = Modifier.tutorialTarget(tutorialRegistry, TutorialTargetIds.HOME_HELP_ICON)
@@ -188,13 +216,16 @@ fun HomeScreen(
                             ImportHintRow(
                                 icon = Icons.Outlined.Share,
                                 title = "Share a screenshot",
-                                subtitle = "Take a screenshot of the puzzle and share it directly to Connections Buddy."
+                                subtitle = "Tap to open NYT Games (or Connections in browser), then share a screenshot here.",
+                                onClick = onOpenConnectionsGame,
+                                showExternalIcon = true
                             )
                             HorizontalDivider(color = CardBorder)
                             ImportHintRow(
                                 icon = Icons.Outlined.PhotoLibrary,
                                 title = "Open an image",
-                                subtitle = "Choose an existing puzzle screenshot from your photos."
+                                subtitle = "Choose an existing puzzle screenshot from your photos.",
+                                onClick = onOpenImage
                             )
                         }
                     }
@@ -285,6 +316,55 @@ fun HomeScreen(
             }
         }
 
+        if (showSettingsDialog) {
+            ReminderSettingsDialog(
+                settings = reminderSettings,
+                dailyStatus = dailyPlayStatus,
+                appVersion = appVersion,
+                buildDate = buildDate,
+                permissionDenied = notificationPermissionDenied,
+                onTogglePlayReminder = { enabled ->
+                    if (enabled) {
+                        onRequestNotificationPermission { granted ->
+                            if (granted) {
+                                onUpdateReminderSettings(reminderSettings.copy(playReminderEnabled = true))
+                            }
+                        }
+                    } else {
+                        onUpdateReminderSettings(reminderSettings.copy(playReminderEnabled = false))
+                    }
+                },
+                onChangePlayTime = { hour, minute ->
+                    onUpdateReminderSettings(
+                        reminderSettings.copy(
+                            playReminderHour = hour,
+                            playReminderMinute = minute
+                        )
+                    )
+                },
+                onToggleUnfinishedReminder = { enabled ->
+                    if (enabled) {
+                        onRequestNotificationPermission { granted ->
+                            if (granted) {
+                                onUpdateReminderSettings(reminderSettings.copy(unfinishedReminderEnabled = true))
+                            }
+                        }
+                    } else {
+                        onUpdateReminderSettings(reminderSettings.copy(unfinishedReminderEnabled = false))
+                    }
+                },
+                onChangeUnfinishedTime = { hour, minute ->
+                    onUpdateReminderSettings(
+                        reminderSettings.copy(
+                            unfinishedReminderHour = hour,
+                            unfinishedReminderMinute = minute
+                        )
+                    )
+                },
+                onDismiss = { showSettingsDialog = false }
+            )
+        }
+
         if (showTutorial) {
             val safeIndex = tutorialStepIndex.coerceIn(0, tutorialSteps.lastIndex)
             SpotlightOverlay(
@@ -348,12 +428,18 @@ private fun ReverseRainbowBadge() {
 private fun ImportHintRow(
     icon: ImageVector,
     title: String,
-    subtitle: String
+    subtitle: String,
+    onClick: (() -> Unit)? = null,
+    showExternalIcon: Boolean = false
 ) {
     Row(
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 4.dp)
     ) {
         Box(
             modifier = Modifier
@@ -384,6 +470,14 @@ private fun ImportHintRow(
                     color = MutedText,
                     lineHeight = 18.sp
                 )
+            )
+        }
+        if (showExternalIcon) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                contentDescription = "Open NYT Connections",
+                tint = AccentBlue,
+                modifier = Modifier.size(18.dp)
             )
         }
     }

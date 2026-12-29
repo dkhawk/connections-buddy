@@ -1,7 +1,9 @@
 package com.example.connectionsbuddy
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -18,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.IntentCompat
 import com.example.connectionsbuddy.platform.AndroidExternalActions
 import com.example.connectionsbuddy.platform.AndroidOcrEngine
+import com.example.connectionsbuddy.platform.AndroidReminderScheduler
 import com.example.connectionsbuddy.platform.AndroidStateRepository
 import com.example.connectionsbuddy.platform.AndroidWordChecker
 import com.example.connectionsbuddy.ui.ConnectionsBuddyApp
@@ -25,6 +28,7 @@ import com.example.connectionsbuddy.ui.theme.ConnectionsBuddyTheme
 
 class MainActivity : ComponentActivity() {
     private var incomingImageRefState = mutableStateOf<String?>(null)
+    private var pendingNotificationPermissionCallback: ((Boolean) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,6 +47,24 @@ class MainActivity : ComponentActivity() {
                 val ocrEngine = remember(context) { AndroidOcrEngine(context) }
                 val wordChecker = remember(context) { AndroidWordChecker(context) }
                 val externalActions = remember(context) { AndroidExternalActions(context) }
+
+                val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission(),
+                    onResult = { granted ->
+                        pendingNotificationPermissionCallback?.invoke(granted)
+                        pendingNotificationPermissionCallback = null
+                    }
+                )
+                val reminderScheduler = remember(context) {
+                    AndroidReminderScheduler(context) { onResult ->
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            pendingNotificationPermissionCallback = onResult
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            onResult(true)
+                        }
+                    }
+                }
 
                 val incomingImageRef by incomingImageRefState
                 var canPopSharedStack by remember { mutableStateOf(false) }
@@ -66,6 +88,7 @@ class MainActivity : ComponentActivity() {
                     ocrEngine = ocrEngine,
                     wordChecker = wordChecker,
                     externalActions = externalActions,
+                    reminderScheduler = reminderScheduler,
                     appVersion = BuildConfig.VERSION_NAME,
                     buildDate = BuildConfig.BUILD_DATE,
                     incomingImageRef = incomingImageRef,

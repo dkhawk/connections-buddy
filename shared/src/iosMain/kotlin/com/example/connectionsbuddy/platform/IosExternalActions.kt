@@ -17,6 +17,16 @@ class IosExternalActions : ExternalActions {
         )
     }
 
+    override fun openConnectionsGame() {
+        // Opens the NYT Games app via Universal Links when installed, or Safari otherwise.
+        val url = NSURL.URLWithString(ExternalActions.NYT_CONNECTIONS_URL) ?: return
+        UIApplication.sharedApplication.openURL(
+            url = url,
+            options = emptyMap<Any?, Any?>(),
+            completionHandler = null
+        )
+    }
+
     private fun encodeQueryComponent(value: String): String = buildString {
         value.encodeToByteArray().forEach { byte ->
             val ch = byte.toInt() and 0xFF

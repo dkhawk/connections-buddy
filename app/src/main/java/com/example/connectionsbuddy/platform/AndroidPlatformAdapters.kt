@@ -73,4 +73,23 @@ class AndroidExternalActions(private val context: Context) : ExternalActions {
         }
         context.startActivity(intent)
     }
+
+    override fun openConnectionsGame() {
+        val launchIntent = context.packageManager
+            .getLaunchIntentForPackage(ExternalActions.NYT_GAMES_ANDROID_PACKAGE)
+            ?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        if (launchIntent != null) {
+            runCatching { context.startActivity(launchIntent) }
+            return
+        }
+        val browserIntent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse(ExternalActions.NYT_CONNECTIONS_URL)
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(browserIntent) }
+    }
 }
