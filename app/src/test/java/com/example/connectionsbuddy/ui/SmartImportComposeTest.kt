@@ -160,12 +160,21 @@ class SmartImportComposeTest {
     }
 
     @Test
-    fun unknownScreenSizeOpensCalibration() {
+    fun unknownScreenSizeOpensCalibrationWithAutoFit() {
+        val autoFitOcr = object : OcrEngine {
+            override suspend fun getImageDimensions(imageRef: String): ImageDimensions = ImageDimensions(2076, 2152)
+            override suspend fun detectGridRegion(imageRef: String): CropRegion = CropRegion(0.21f, 0.64f, 0.15f, 0.85f)
+            override suspend fun cropAndSaveImage(imageRef: String, calibrationData: CalibrationData): String = "file:///cropped.png"
+            override suspend fun sliceGridCells(croppedImageRef: String): List<String> = List(16) { "file:///cell_$it.png" }
+            override suspend fun cleanupUnusedCellDirectories(keepPaths: Collection<String>) = Unit
+            override suspend fun extractWords(croppedImageRef: String): List<String> = List(16) { "WORD$it" }
+        }
+
         composeRule.setContent {
             ConnectionsBuddyTheme {
                 ConnectionsBuddyApp(
                     stateRepository = FakeStateRepo(),
-                    ocrEngine = FakeOcrEngine(dims = ImageDimensions(2076, 2152)),
+                    ocrEngine = autoFitOcr,
                     wordChecker = FakeWordChecker(),
                     externalActions = noOpExternalActions,
                     appVersion = "1.2.0",
@@ -176,8 +185,16 @@ class SmartImportComposeTest {
             }
         }
 
-        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            try {
+                composeRule.onNodeWithText("2076 × 2152 · Auto-fitted").assertIsDisplayed()
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
         composeRule.onNodeWithText("Calibrate Grid").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Auto-fit grid").assertIsDisplayed()
     }
 
     @Test

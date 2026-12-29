@@ -398,6 +398,7 @@ fun ConnectionsBuddyApp(
                         imageRef = imageRef,
                         initialData = calibrationData,
                         onLoadDimensions = { ocrEngine.getImageDimensions(it) },
+                        onAutoDetectRegion = { ocrEngine.detectGridRegion(it) },
                         onSave = { cropRegion, imageWidth, imageHeight ->
                             scope.launch {
                                 val updatedData = stateRepository.updateCalibration { current ->
