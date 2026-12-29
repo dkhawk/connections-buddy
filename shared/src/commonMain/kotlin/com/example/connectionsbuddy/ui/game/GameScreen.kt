@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Crop
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,6 +34,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -113,6 +115,7 @@ fun GameScreen(
     extractedImagePaths: List<String?> = emptyList(),
     onSearchWord: (String) -> Unit = {},
     onRecrop: (() -> Unit)? = null,
+    onOpenSettings: (() -> Unit)? = null,
     onBack: () -> Unit = {}
 ) {
     // Initialize exactly once
@@ -185,18 +188,23 @@ fun GameScreen(
         modifier = Modifier.fillMaxSize(),
         containerColor = Color(0xFFF7F9FA),
         topBar = {
-            CenterAlignedTopAppBar(
+            TopAppBar(
                 title = {
                     Text(
                         "Connections Buddy",
-                        style = MaterialTheme.typography.titleLarge.copy(
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFF1A365D)
                         )
                     )
                 },
                 navigationIcon = {
-                    TextButton(onClick = onBack) {
+                    TextButton(
+                        onClick = onBack,
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -204,14 +212,17 @@ fun GameScreen(
                                 modifier = Modifier.size(20.dp),
                                 tint = Color(0xFF6A9BF1)
                             )
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(2.dp))
                             Text("Back", color = Color(0xFF6A9BF1), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 },
                 actions = {
                     if (onRecrop != null) {
-                        IconButton(onClick = onRecrop) {
+                        IconButton(
+                            onClick = onRecrop,
+                            modifier = Modifier.size(40.dp)
+                        ) {
                             Icon(
                                 imageVector = Icons.Outlined.Crop,
                                 contentDescription = "Outline grid",
@@ -219,15 +230,31 @@ fun GameScreen(
                             )
                         }
                     }
-                    TextButton(onClick = { showClearConfirmation = true }) {
+                    if (onOpenSettings != null) {
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = "Reminder settings",
+                                tint = Color(0xFF6A9BF1)
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = { showClearConfirmation = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
                         Text(
                             if (onRecrop != null) "Clear" else "Clear Board",
                             color = Color(0xFF6A9BF1),
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
                         )
                     }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color(0xFFF7F9FA)
                 )
             )

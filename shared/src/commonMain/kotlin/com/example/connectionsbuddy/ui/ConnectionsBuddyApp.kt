@@ -37,6 +37,7 @@ import com.example.connectionsbuddy.ui.calibration.CalibrationScreen
 import com.example.connectionsbuddy.ui.game.GameScreen
 import com.example.connectionsbuddy.ui.game.GameViewModel
 import com.example.connectionsbuddy.ui.home.HomeScreen
+import com.example.connectionsbuddy.ui.home.ReminderSettingsDialog
 import com.example.connectionsbuddy.ui.ocr.ManualEditScreen
 import com.example.connectionsbuddy.ui.ocr.OcrReviewScreen
 import com.example.connectionsbuddy.ui.ocr.shouldUseImageByDefault
@@ -135,6 +136,7 @@ fun ConnectionsBuddyApp(
     var didCheckAutoResume by rememberSaveable { mutableStateOf(false) }
     var sawInProgressGame by rememberSaveable { mutableStateOf(false) }
     var notificationPermissionDenied by remember { mutableStateOf(false) }
+    var showSettingsDialog by rememberSaveable { mutableStateOf(false) }
 
     val cellImagePaths = remember(cellImagePathsJson) { decodeStringList(cellImagePathsJson) }
     val selectedGameImagePaths = remember(selectedGameImagePathsJson) { decodeNullableStringList(selectedGameImagePathsJson) }
@@ -442,19 +444,7 @@ fun ConnectionsBuddyApp(
                     reminderSettings = activeCalibration.reminderSettings,
                     dailyPlayStatus = dailyStatus,
                     notificationPermissionDenied = notificationPermissionDenied,
-                    onRequestNotificationPermission = { onResult ->
-                        reminderScheduler.requestNotificationPermissionIfNeeded { granted ->
-                            notificationPermissionDenied = !granted
-                            onResult(granted)
-                        }
-                    },
-                    onUpdateReminderSettings = { newSettings ->
-                        scope.launch {
-                            stateRepository.updateCalibration { current ->
-                                current.copy(reminderSettings = newSettings)
-                            }
-                        }
-                    }
+                    onOpenSettings = { showSettingsDialog = true }
                 )
             }
 
@@ -597,6 +587,7 @@ fun ConnectionsBuddyApp(
                     } else {
                         null
                     },
+                    onOpenSettings = { showSettingsDialog = true },
                     onBack = {
                         // Leaving the board via Back returns to Home and stops auto-resuming
                         // straight into this board until the user opens/imports a game again.
@@ -605,6 +596,66 @@ fun ConnectionsBuddyApp(
                     }
                 )
             }
+        }
+
+        if (showSettingsDialog) {
+            val activeCalibration = calibrationData ?: CalibrationData()
+            val activeGame = savedGameState ?: GameState()
+            val dailyStatus = computeDailyPlayStatus(
+                calibration = activeCalibration,
+                gameState = activeGame,
+                todayEpochDay = reminderScheduler.currentEpochDay()
+            )
+            val currentSettings = activeCalibration.reminderSettings
+
+            fun updateSettings(transform: (com.example.connectionsbuddy.data.ReminderSettings) -> com.example.connectionsbuddy.data.ReminderSettings) {
+                scope.launch {
+                    stateRepository.updateCalibration { current ->
+                        current.copy(reminderSettings = transform(current.reminderSettings))
+                    }
+                }
+            }
+
+            ReminderSettingsDialog(
+                settings = currentSettings,
+                dailyStatus = dailyStatus,
+                appVersion = appVersion,
+                buildDate = buildDate,
+                permissionDenied = notificationPermissionDenied,
+                onTogglePlayReminder = { enabled ->
+                    if (enabled) {
+                        reminderScheduler.requestNotificationPermissionIfNeeded { granted ->
+                            notificationPermissionDenied = !granted
+                            if (granted) {
+                                updateSettings { it.copy(playReminderEnabled = true) }
+                            }
+                        }
+                    } else {
+                        updateSettings { it.copy(playReminderEnabled = false) }
+                    }
+                },
+                onChangePlayTime = { hour, minute ->
+                    updateSettings { it.copy(playReminderHour = hour, playReminderMinute = minute) }
+                },
+                onToggleUnfinishedReminder = { enabled ->
+                    if (enabled) {
+                        reminderScheduler.requestNotificationPermissionIfNeeded { granted ->
+                            notificationPermissionDenied = !granted
+                            if (granted) {
+                                updateSettings { it.copy(unfinishedReminderEnabled = true) }
+                            }
+                        }
+                    } else {
+                        updateSettings { it.copy(unfinishedReminderEnabled = false) }
+                    }
+                },
+                onChangeUnfinishedTime = { hour, minute ->
+                    updateSettings {
+                        it.copy(unfinishedReminderHour = hour, unfinishedReminderMinute = minute)
+                    }
+                },
+                onDismiss = { showSettingsDialog = false }
+            )
         }
     }
 }

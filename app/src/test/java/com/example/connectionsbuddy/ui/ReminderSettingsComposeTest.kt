@@ -327,4 +327,56 @@ class ReminderSettingsComposeTest {
         assertEquals(yesterday, repo.calibrationFlow.value.lastCompletedEpochDay)
         assertEquals(DailyPlayStatus.NOT_PLAYED_TODAY, scheduler.lastStatus)
     }
+
+    @Test
+    fun settingsButtonIsAccessibleDirectlyFromResumedGameScreen() {
+        val today = 20_800L
+        val inProgress = GameState(
+            words = (0 until 16).map { idx ->
+                SavedWord(idx, "WORD$idx", WordColor.NONE)
+            }
+        )
+        val repo = FakeStateRepo(
+            initialCalibration = CalibrationData(
+                lastSeenTutorialVersion = CalibrationData.CURRENT_TUTORIAL_VERSION,
+                resumeGameOnLaunch = true
+            ),
+            initialGame = inProgress
+        )
+        val scheduler = FakeScheduler(today = today, grantPermission = true)
+
+        composeRule.setContent {
+            ConnectionsBuddyTheme {
+                ConnectionsBuddyApp(
+                    stateRepository = repo,
+                    ocrEngine = noOpOcr,
+                    wordChecker = noOpWordChecker,
+                    externalActions = noOpExternalActions,
+                    reminderScheduler = scheduler,
+                    appVersion = "1.2.0",
+                    buildDate = "Dec 29, 2026",
+                    incomingImageRef = null,
+                    onPickImage = {}
+                )
+            }
+        }
+
+        // Cold launch drops directly onto GameScreen.
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            try {
+                composeRule.onNodeWithText("WORD0").assertIsDisplayed()
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+        composeRule.onNodeWithText("Clear Board").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Reminder settings").assertIsDisplayed().performClick()
+
+        composeRule.onNodeWithText("Streak Reminders").assertIsDisplayed()
+        composeRule.onNodeWithText("Today: Puzzle in progress").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Toggle unfinished puzzle reminder").performClick()
+        composeRule.waitForIdle()
+        assertTrue(repo.calibrationFlow.value.reminderSettings.unfinishedReminderEnabled)
+    }
 }

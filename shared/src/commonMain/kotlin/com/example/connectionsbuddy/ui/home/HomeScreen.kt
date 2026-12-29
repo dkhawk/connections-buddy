@@ -57,7 +57,8 @@ fun HomeScreen(
     dailyPlayStatus: DailyPlayStatus = DailyPlayStatus.NOT_PLAYED_TODAY,
     notificationPermissionDenied: Boolean = false,
     onRequestNotificationPermission: ((Boolean) -> Unit) -> Unit = { it(true) },
-    onUpdateReminderSettings: (ReminderSettings) -> Unit = {}
+    onUpdateReminderSettings: (ReminderSettings) -> Unit = {},
+    onOpenSettings: (() -> Unit)? = null
 ) {
     val tutorialRegistry = rememberTutorialTargetRegistry()
     var tutorialStepIndex by remember(showTutorial) { mutableStateOf(0) }
@@ -115,7 +116,15 @@ fun HomeScreen(
                 TopAppBar(
                     title = {},
                     actions = {
-                        IconButton(onClick = { showSettingsDialog = true }) {
+                        IconButton(
+                            onClick = {
+                                if (onOpenSettings != null) {
+                                    onOpenSettings()
+                                } else {
+                                    showSettingsDialog = true
+                                }
+                            }
+                        ) {
                             Icon(
                                 imageVector = Icons.Outlined.Settings,
                                 contentDescription = "Reminder settings",
