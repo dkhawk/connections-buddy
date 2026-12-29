@@ -224,13 +224,18 @@ class OcrExtractor(private val context: Context) {
         val image = InputImage.fromBitmap(bitmap, 0)
         try {
             val result = recognizer.process(image).await()
+            // Use word-level elements (not merged lines), because ML Kit often merges all 4
+            // horizontally aligned Connections tiles into a single full-width line.
             val boxes = result.textBlocks
                 .flatMap { it.lines }
-                .mapNotNull { line ->
-                    val box = line.boundingBox ?: return@mapNotNull null
-                    OcrTextBox(line.text, box.left, box.top, box.right, box.bottom)
+                .flatMap { it.elements }
+                .mapNotNull { element ->
+                    val box = element.boundingBox ?: return@mapNotNull null
+                    OcrTextBox(element.text, box.left, box.top, box.right, box.bottom)
                 }
-            detectGridCropRegion(boxes, bitmap.width, bitmap.height)
+            val detected = detectGridCropRegion(boxes, bitmap.width, bitmap.height)
+            Log.d("OcrExtractor", "Auto-detect grid: ${boxes.size} elements on ${bitmap.width}x${bitmap.height} -> $detected")
+            detected
         } catch (e: Exception) {
             Log.e("OcrExtractor", "Failed to auto-detect grid region", e)
             null

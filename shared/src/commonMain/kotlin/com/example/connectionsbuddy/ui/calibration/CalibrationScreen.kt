@@ -44,6 +44,7 @@ fun CalibrationScreen(
     var hasAppliedInitialRegion by remember(imageRef) { mutableStateOf(false) }
     var isAutoDetecting by remember(imageRef) { mutableStateOf(false) }
     var autoDetectedBadge by remember(imageRef) { mutableStateOf(false) }
+    var autoDetectFailed by remember(imageRef) { mutableStateOf(false) }
 
     var topRatio by remember(imageRef) { mutableFloatStateOf(0.2f) }
     var bottomRatio by remember(imageRef) { mutableFloatStateOf(0.8f) }
@@ -84,6 +85,9 @@ fun CalibrationScreen(
                     if (detected != null) {
                         applyRegion(detected)
                         autoDetectedBadge = true
+                        autoDetectFailed = false
+                    } else {
+                        autoDetectFailed = true
                     }
                 }
             }
@@ -104,6 +108,7 @@ fun CalibrationScreen(
                                 text = when {
                                     isAutoDetecting -> "$width × $height · Finding grid…"
                                     autoDetectedBadge -> "$width × $height · Auto-fitted"
+                                    autoDetectFailed -> "$width × $height · Drag edges to fit"
                                     else -> "$width × $height"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
@@ -122,11 +127,15 @@ fun CalibrationScreen(
                             onClick = {
                                 scope.launch {
                                     isAutoDetecting = true
+                                    autoDetectFailed = false
                                     val detected = onAutoDetectRegion(imageRef)
                                     isAutoDetecting = false
                                     if (detected != null) {
                                         applyRegion(detected)
                                         autoDetectedBadge = true
+                                    } else {
+                                        autoDetectedBadge = false
+                                        autoDetectFailed = true
                                     }
                                 }
                             }
