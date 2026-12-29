@@ -1,6 +1,7 @@
 package com.example.connectionsbuddy.platform
 
 import com.example.connectionsbuddy.data.CalibrationData
+import com.example.connectionsbuddy.data.CropRegion
 import com.example.connectionsbuddy.data.GameState
 import kotlinx.coroutines.flow.Flow
 
@@ -21,6 +22,7 @@ data class WordValidationIssue(
  */
 interface OcrEngine {
     suspend fun getImageDimensions(imageRef: String): ImageDimensions?
+    suspend fun detectGridRegion(imageRef: String): CropRegion? = null
     suspend fun cropAndSaveImage(imageRef: String, calibrationData: CalibrationData): String?
     suspend fun sliceGridCells(croppedImageRef: String): List<String>
     suspend fun cleanupUnusedCellDirectories(keepPaths: Collection<String>)

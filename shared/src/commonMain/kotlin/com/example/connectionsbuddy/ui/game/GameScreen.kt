@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Crop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -111,6 +112,7 @@ fun GameScreen(
     viewModel: GameViewModel,
     extractedImagePaths: List<String?> = emptyList(),
     onSearchWord: (String) -> Unit = {},
+    onRecrop: (() -> Unit)? = null,
     onBack: () -> Unit = {}
 ) {
     // Initialize exactly once
@@ -208,8 +210,21 @@ fun GameScreen(
                     }
                 },
                 actions = {
+                    if (onRecrop != null) {
+                        IconButton(onClick = onRecrop) {
+                            Icon(
+                                imageVector = Icons.Outlined.Crop,
+                                contentDescription = "Outline grid",
+                                tint = Color(0xFF6A9BF1)
+                            )
+                        }
+                    }
                     TextButton(onClick = { showClearConfirmation = true }) {
-                        Text("Clear Board", color = Color(0xFF6A9BF1), fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (onRecrop != null) "Clear" else "Clear Board",
+                            color = Color(0xFF6A9BF1),
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(

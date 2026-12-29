@@ -24,16 +24,17 @@ import com.example.connectionsbuddy.ui.ConnectionsBuddyApp
 import com.example.connectionsbuddy.ui.theme.ConnectionsBuddyTheme
 
 class MainActivity : ComponentActivity() {
+    private var incomingImageRefState = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val initialSharedImage: String? =
-            if (intent?.action == Intent.ACTION_SEND && intent.type?.startsWith("image/") == true) {
-                IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.toString()
-            } else {
-                null
-            }
+        // Only consume ACTION_SEND on a fresh launch so folding/unfolding, rotation, or process
+        // recreation never replays a stale shared screenshot and kicks the user back to Calibrate.
+        if (savedInstanceState == null) {
+            incomingImageRefState.value = extractAndConsumeSharedImage(intent)
+        }
 
         setContent {
             ConnectionsBuddyTheme {
@@ -43,7 +44,7 @@ class MainActivity : ComponentActivity() {
                 val wordChecker = remember(context) { AndroidWordChecker(context) }
                 val externalActions = remember(context) { AndroidExternalActions(context) }
 
-                var incomingImageRef by remember { mutableStateOf(initialSharedImage) }
+                val incomingImageRef by incomingImageRefState
                 var canPopSharedStack by remember { mutableStateOf(false) }
                 var popSharedStack by remember { mutableStateOf<() -> Unit>({}) }
 
@@ -51,7 +52,7 @@ class MainActivity : ComponentActivity() {
                     contract = ActivityResultContracts.PickVisualMedia(),
                     onResult = { uri ->
                         if (uri != null) {
-                            incomingImageRef = uri.toString()
+                            incomingImageRefState.value = uri.toString()
                         }
                     }
                 )
@@ -68,7 +69,7 @@ class MainActivity : ComponentActivity() {
                     appVersion = BuildConfig.VERSION_NAME,
                     buildDate = BuildConfig.BUILD_DATE,
                     incomingImageRef = incomingImageRef,
-                    onClearIncomingImage = { incomingImageRef = null },
+                    onClearIncomingImage = { incomingImageRefState.value = null },
                     onPickImage = {
                         photoPickerLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -81,5 +82,30 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractAndConsumeSharedImage(intent)?.let { imageRef ->
+            incomingImageRefState.value = imageRef
+        }
+    }
+
+    private fun extractAndConsumeSharedImage(intent: Intent?): String? {
+        if (intent == null) return null
+        if (intent.getBooleanExtra(EXTRA_SHARED_IMAGE_CONSUMED, false)) return null
+        if (intent.action != Intent.ACTION_SEND || intent.type?.startsWith("image/") != true) {
+            return null
+        }
+        val uri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            ?.toString()
+            ?: return null
+        intent.putExtra(EXTRA_SHARED_IMAGE_CONSUMED, true)
+        return uri
+    }
+
+    private companion object {
+        const val EXTRA_SHARED_IMAGE_CONSUMED = "com.example.connectionsbuddy.EXTRA_SHARED_IMAGE_CONSUMED"
     }
 }

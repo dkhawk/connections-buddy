@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,6 +22,7 @@ import coil3.compose.AsyncImage
 import com.example.connectionsbuddy.data.CalibrationData
 import com.example.connectionsbuddy.data.CropRegion
 import com.example.connectionsbuddy.platform.ImageDimensions
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 private enum class CropEdge {
@@ -32,17 +35,30 @@ fun CalibrationScreen(
     imageRef: String,
     initialData: CalibrationData?,
     onLoadDimensions: suspend (String) -> ImageDimensions?,
+    onAutoDetectRegion: (suspend (String) -> CropRegion?)? = null,
     onSave: (CropRegion, Int, Int) -> Unit,
     onCancel: () -> Unit
 ) {
     var imageDimensions by remember(imageRef) { mutableStateOf<Pair<Int, Int>?>(null) }
     var imageAspectRatio by remember(imageRef) { mutableStateOf<Float?>(null) }
     var hasAppliedInitialRegion by remember(imageRef) { mutableStateOf(false) }
+    var isAutoDetecting by remember(imageRef) { mutableStateOf(false) }
+    var autoDetectedBadge by remember(imageRef) { mutableStateOf(false) }
+    var autoDetectFailed by remember(imageRef) { mutableStateOf(false) }
 
     var topRatio by remember(imageRef) { mutableFloatStateOf(0.2f) }
     var bottomRatio by remember(imageRef) { mutableFloatStateOf(0.8f) }
     var leftRatio by remember(imageRef) { mutableFloatStateOf(0.1f) }
     var rightRatio by remember(imageRef) { mutableFloatStateOf(0.9f) }
+
+    val scope = rememberCoroutineScope()
+
+    fun applyRegion(region: CropRegion) {
+        topRatio = region.topRatio
+        bottomRatio = region.bottomRatio
+        leftRatio = region.leftRatio
+        rightRatio = region.rightRatio
+    }
 
     LaunchedEffect(imageRef) {
         val dims = onLoadDimensions(imageRef)
@@ -55,11 +71,26 @@ fun CalibrationScreen(
     LaunchedEffect(imageRef, initialData, imageDimensions) {
         if (!hasAppliedInitialRegion && initialData != null && imageDimensions != null) {
             val (width, height) = imageDimensions!!
-            val savedRegion = initialData.getCropRegionForSize(width, height)
-            topRatio = savedRegion.topRatio
-            bottomRatio = savedRegion.bottomRatio
-            leftRatio = savedRegion.leftRatio
-            rightRatio = savedRegion.rightRatio
+            val hasSaved = initialData.hasSavedProfileForSize(width, height)
+            if (hasSaved) {
+                applyRegion(initialData.getCropRegionForSize(width, height))
+                autoDetectedBadge = false
+            } else {
+                // Start from legacy/default bounds, then immediately try auto-detecting the 4x4 grid.
+                applyRegion(initialData.getCropRegionForSize(width, height))
+                if (onAutoDetectRegion != null) {
+                    isAutoDetecting = true
+                    val detected = onAutoDetectRegion(imageRef)
+                    isAutoDetecting = false
+                    if (detected != null) {
+                        applyRegion(detected)
+                        autoDetectedBadge = true
+                        autoDetectFailed = false
+                    } else {
+                        autoDetectFailed = true
+                    }
+                }
+            }
             hasAppliedInitialRegion = true
         }
     }
@@ -74,7 +105,12 @@ fun CalibrationScreen(
                         Text("Calibrate Grid")
                         imageDimensions?.let { (width, height) ->
                             Text(
-                                text = "$width × $height",
+                                text = when {
+                                    isAutoDetecting -> "$width × $height · Finding grid…"
+                                    autoDetectedBadge -> "$width × $height · Auto-fitted"
+                                    autoDetectFailed -> "$width × $height · Drag edges to fit"
+                                    else -> "$width × $height"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -85,8 +121,33 @@ fun CalibrationScreen(
                     TextButton(onClick = onCancel) { Text("Cancel") }
                 },
                 actions = {
+                    if (onAutoDetectRegion != null) {
+                        IconButton(
+                            enabled = isReady && !isAutoDetecting,
+                            onClick = {
+                                scope.launch {
+                                    isAutoDetecting = true
+                                    autoDetectFailed = false
+                                    val detected = onAutoDetectRegion(imageRef)
+                                    isAutoDetecting = false
+                                    if (detected != null) {
+                                        applyRegion(detected)
+                                        autoDetectedBadge = true
+                                    } else {
+                                        autoDetectedBadge = false
+                                        autoDetectFailed = true
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CropFree,
+                                contentDescription = "Auto-fit grid"
+                            )
+                        }
+                    }
                     TextButton(
-                        enabled = isReady,
+                        enabled = isReady && !isAutoDetecting,
                         onClick = {
                             val dims = imageDimensions ?: return@TextButton
                             onSave(

@@ -17,10 +17,12 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.example.connectionsbuddy.data.AppJson
 import com.example.connectionsbuddy.data.CalibrationData
 import com.example.connectionsbuddy.platform.ExternalActions
 import com.example.connectionsbuddy.platform.OcrEngine
@@ -32,9 +34,14 @@ import com.example.connectionsbuddy.ui.game.GameViewModel
 import com.example.connectionsbuddy.ui.home.HomeScreen
 import com.example.connectionsbuddy.ui.ocr.ManualEditScreen
 import com.example.connectionsbuddy.ui.ocr.OcrReviewScreen
+import com.example.connectionsbuddy.ui.ocr.shouldUseImageByDefault
 import com.example.connectionsbuddy.ui.tutorial.TutorialDemoScreen
 import com.example.connectionsbuddy.ui.tutorial.TutorialImportStepsScreen
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.builtins.serializer
 
 private sealed interface AppScreen {
     data object Home : AppScreen
@@ -49,6 +56,43 @@ private sealed interface AppScreen {
         val sessionKey: Int = 0
     ) : AppScreen
 }
+
+private const val SCREEN_HOME = "HOME"
+private const val SCREEN_TUTORIAL_IMPORT = "TUTORIAL_IMPORT"
+private const val SCREEN_TUTORIAL_DEMO = "TUTORIAL_DEMO"
+private const val SCREEN_CALIBRATE = "CALIBRATE"
+private const val SCREEN_REVIEW_OCR = "REVIEW_OCR"
+private const val SCREEN_EDIT_WORDS = "EDIT_WORDS"
+private const val SCREEN_GAME = "GAME"
+
+private fun AppScreen.toTag(): String = when (this) {
+    AppScreen.Home -> SCREEN_HOME
+    AppScreen.TutorialImport -> SCREEN_TUTORIAL_IMPORT
+    AppScreen.TutorialDemo -> SCREEN_TUTORIAL_DEMO
+    AppScreen.Calibrate -> SCREEN_CALIBRATE
+    is AppScreen.ReviewOcr -> SCREEN_REVIEW_OCR
+    is AppScreen.EditWords -> SCREEN_EDIT_WORDS
+    is AppScreen.Game -> SCREEN_GAME
+}
+
+private val StringListSerializer = ListSerializer(String.serializer())
+private val NullableStringListSerializer = ListSerializer(String.serializer().nullable)
+
+private fun encodeStringList(list: List<String>): String =
+    AppJson.encodeToString(StringListSerializer, list)
+
+private fun decodeStringList(raw: String): List<String> =
+    if (raw.isBlank()) emptyList() else runCatching {
+        AppJson.decodeFromString(StringListSerializer, raw)
+    }.getOrDefault(emptyList())
+
+private fun encodeNullableStringList(list: List<String?>): String =
+    AppJson.encodeToString(NullableStringListSerializer, list)
+
+private fun decodeNullableStringList(raw: String): List<String?> =
+    if (raw.isBlank()) emptyList() else runCatching {
+        AppJson.decodeFromString(NullableStringListSerializer, raw)
+    }.getOrDefault(emptyList())
 
 /**
  * Shared Compose Multiplatform root composable hosting the entire Connections Buddy workflow.
@@ -71,18 +115,76 @@ fun ConnectionsBuddyApp(
     val calibrationData by stateRepository.calibrationData.collectAsState(initial = null)
     val savedGameState by stateRepository.gameState.collectAsState(initial = null)
 
-    val backStack = remember { mutableStateListOf<AppScreen>(AppScreen.Home) }
-    var currentImageRef by remember { mutableStateOf<String?>(null) }
-    var croppedImageRef by remember { mutableStateOf<String?>(null) }
-    var cellImagePaths by remember { mutableStateOf<List<String>>(emptyList()) }
-    var selectedGameImagePaths by remember { mutableStateOf<List<String?>>(emptyList()) }
+    // Persist active navigation mode & transient import refs across configuration changes and
+    // background process recreation (e.g., folding/unfolding or switching back from NYT Games).
+    var savedScreenTag by rememberSaveable { mutableStateOf(SCREEN_HOME) }
+    var currentImageRef by rememberSaveable { mutableStateOf<String?>(null) }
+    var croppedImageRef by rememberSaveable { mutableStateOf<String?>(null) }
+    var cellImagePathsJson by rememberSaveable { mutableStateOf("") }
+    var selectedGameImagePathsJson by rememberSaveable { mutableStateOf("") }
+    var reviewWordsJson by rememberSaveable { mutableStateOf("") }
+    var gameSessionCounter by rememberSaveable { mutableStateOf(0) }
+    var showHomeTutorial by rememberSaveable { mutableStateOf(false) }
+    var didCheckAutoTutorial by rememberSaveable { mutableStateOf(false) }
+    var didCheckAutoResume by rememberSaveable { mutableStateOf(false) }
+
+    val cellImagePaths = remember(cellImagePathsJson) { decodeStringList(cellImagePathsJson) }
+    val selectedGameImagePaths = remember(selectedGameImagePathsJson) { decodeNullableStringList(selectedGameImagePathsJson) }
+
+    val backStack = remember {
+        mutableStateListOf<AppScreen>().apply {
+            add(AppScreen.Home)
+            val restoredReviewWords = decodeStringList(reviewWordsJson)
+            when (savedScreenTag) {
+                SCREEN_GAME -> add(AppScreen.Game(emptyList(), emptyList(), gameSessionCounter))
+                SCREEN_REVIEW_OCR -> if (restoredReviewWords.isNotEmpty()) {
+                    add(AppScreen.ReviewOcr(restoredReviewWords))
+                }
+                SCREEN_EDIT_WORDS -> if (restoredReviewWords.isNotEmpty() && (croppedImageRef ?: currentImageRef) != null) {
+                    add(AppScreen.EditWords(restoredReviewWords))
+                }
+                SCREEN_CALIBRATE -> if (currentImageRef != null) {
+                    add(AppScreen.Calibrate)
+                }
+                SCREEN_TUTORIAL_IMPORT -> add(AppScreen.TutorialImport)
+                SCREEN_TUTORIAL_DEMO -> {
+                    add(AppScreen.TutorialImport)
+                    add(AppScreen.TutorialDemo)
+                }
+            }
+        }
+    }
+
     var isExtracting by remember { mutableStateOf(false) }
-    var gameSessionCounter by remember { mutableStateOf(0) }
-    var showHomeTutorial by remember { mutableStateOf(false) }
-    var didCheckAutoTutorial by remember { mutableStateOf(false) }
+    var extractingMessage by remember { mutableStateOf("Extracting words...") }
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    fun setResumeGameOnLaunch(enabled: Boolean) {
+        scope.launch {
+            stateRepository.updateCalibration { current ->
+                if (current.resumeGameOnLaunch != enabled) {
+                    current.copy(resumeGameOnLaunch = enabled)
+                } else {
+                    current
+                }
+            }
+        }
+    }
+
+    val currentScreen = backStack.lastOrNull() ?: AppScreen.Home
+    LaunchedEffect(currentScreen) {
+        savedScreenTag = currentScreen.toTag()
+        if (currentScreen is AppScreen.ReviewOcr) {
+            reviewWordsJson = encodeStringList(currentScreen.words)
+        } else if (currentScreen is AppScreen.EditWords) {
+            reviewWordsJson = encodeStringList(currentScreen.words)
+        } else if (currentScreen is AppScreen.Game) {
+            didCheckAutoResume = true
+            setResumeGameOnLaunch(true)
+        }
+    }
 
     fun markTutorialSeen() {
         showHomeTutorial = false
@@ -97,24 +199,122 @@ fun ConnectionsBuddyApp(
         }
     }
 
+    suspend fun runExtractionAndRoute(
+        imageRef: String,
+        calibration: CalibrationData,
+        allowAutoSkipReview: Boolean
+    ) {
+        isExtracting = true
+        extractingMessage = if (allowAutoSkipReview) "Importing puzzle..." else "Extracting words..."
+
+        val croppedRef = ocrEngine.cropAndSaveImage(imageRef, calibration) ?: imageRef
+        croppedImageRef = croppedRef
+        val slicedCells = ocrEngine.sliceGridCells(croppedRef)
+        cellImagePathsJson = encodeStringList(slicedCells)
+        selectedGameImagePathsJson = ""
+
+        val savedGameImagePaths = savedGameState?.words?.mapNotNull { it.imagePath }.orEmpty()
+        ocrEngine.cleanupUnusedCellDirectories(slicedCells + savedGameImagePaths)
+
+        val words = ocrEngine.extractWords(croppedRef)
+
+        if (allowAutoSkipReview) {
+            val autoImagePaths = List(words.size) { index ->
+                val cellPath = slicedCells.getOrNull(index)
+                if (shouldUseImageByDefault(words[index], cellPath)) {
+                    cellPath?.takeIf { it.isNotBlank() }
+                } else {
+                    null
+                }
+            }
+            val skipIndices = autoImagePaths.mapIndexedNotNull { idx, path ->
+                if (path != null) idx else null
+            }.toSet()
+            val issues = wordChecker.validateWords(words, skipIndices)
+            isExtracting = false
+
+            if (issues.isEmpty()) {
+                selectedGameImagePathsJson = encodeNullableStringList(autoImagePaths)
+                gameSessionCounter++
+                backStack.clear()
+                backStack.add(AppScreen.Home)
+                backStack.add(
+                    AppScreen.Game(
+                        extractedWords = words,
+                        extractedImagePaths = autoImagePaths,
+                        sessionKey = gameSessionCounter
+                    )
+                )
+                scope.launch {
+                    snackbarHostState.showSnackbar("Puzzle imported! Tap the crop icon to adjust if needed.")
+                }
+                return
+            }
+        } else {
+            isExtracting = false
+        }
+
+        reviewWordsJson = encodeStringList(words)
+        backStack.add(AppScreen.ReviewOcr(words))
+    }
+
     LaunchedEffect(incomingImageRef) {
-        if (!incomingImageRef.isNullOrBlank()) {
+        val imageRef = incomingImageRef
+        if (!imageRef.isNullOrBlank()) {
             showHomeTutorial = false
             didCheckAutoTutorial = true
-            currentImageRef = incomingImageRef
+            didCheckAutoResume = true
+            currentImageRef = imageRef
             croppedImageRef = null
-            cellImagePaths = emptyList()
-            selectedGameImagePaths = emptyList()
+            cellImagePathsJson = ""
+            selectedGameImagePathsJson = ""
+            reviewWordsJson = ""
             backStack.clear()
             backStack.add(AppScreen.Home)
-            backStack.add(AppScreen.Calibrate)
+            // Clear incomingImageRef synchronously, then run the suspend import work in `scope`
+            // so clearing the trigger never cancels getImageDimensions / OCR mid-flight.
             onClearIncomingImage()
+
+            scope.launch {
+                isExtracting = true
+                extractingMessage = "Reading image..."
+                val currentCalibration = calibrationData ?: stateRepository.calibrationData.first()
+                val dims = ocrEngine.getImageDimensions(imageRef)
+                val hasKnownBox = dims != null && currentCalibration.hasSavedProfileForSize(dims.width, dims.height)
+
+                if (hasKnownBox) {
+                    runExtractionAndRoute(
+                        imageRef = imageRef,
+                        calibration = currentCalibration,
+                        allowAutoSkipReview = true
+                    )
+                } else {
+                    isExtracting = false
+                    backStack.add(AppScreen.Calibrate)
+                }
+            }
         }
     }
 
-    LaunchedEffect(calibrationData) {
+    LaunchedEffect(calibrationData, savedGameState) {
         val data = calibrationData ?: return@LaunchedEffect
-        if (!didCheckAutoTutorial && backStack.lastOrNull() == AppScreen.Home && incomingImageRef.isNullOrBlank()) {
+        val game = savedGameState ?: return@LaunchedEffect
+        if (!didCheckAutoResume && backStack.lastOrNull() == AppScreen.Home && incomingImageRef.isNullOrBlank() && !isExtracting) {
+            didCheckAutoResume = true
+            val hasSavedBoard = game.words.size == 16 && game.words.any { it.text.isNotBlank() || !it.imagePath.isNullOrBlank() }
+            if (data.resumeGameOnLaunch && hasSavedBoard && !data.shouldShowTutorial()) {
+                gameSessionCounter++
+                backStack.add(
+                    AppScreen.Game(
+                        extractedWords = emptyList(),
+                        extractedImagePaths = emptyList(),
+                        sessionKey = gameSessionCounter
+                    )
+                )
+                return@LaunchedEffect
+            }
+        }
+        if (!didCheckAutoTutorial && backStack.lastOrNull() == AppScreen.Home && incomingImageRef.isNullOrBlank() && !isExtracting) {
             didCheckAutoTutorial = true
             if (data.shouldShowTutorial()) {
                 showHomeTutorial = true
@@ -133,12 +333,25 @@ fun ConnectionsBuddyApp(
         backStack.add(AppScreen.Home)
     }
 
-    val currentScreen = backStack.lastOrNull() ?: AppScreen.Home
+    fun openCalibrationForCurrentImage() {
+        if (currentImageRef.isNullOrBlank()) return
+        if (backStack.lastOrNull() != AppScreen.Calibrate) {
+            backStack.add(AppScreen.Calibrate)
+        }
+    }
+
     val canGoBack = backStack.size > 1
 
     LaunchedEffect(canGoBack, showHomeTutorial) {
         onBackHandlerChanged?.invoke(canGoBack || showHomeTutorial) {
-            if (showHomeTutorial) markTutorialSeen() else pop()
+            when {
+                showHomeTutorial -> markTutorialSeen()
+                backStack.lastOrNull() is AppScreen.Game -> {
+                    setResumeGameOnLaunch(false)
+                    popToHome()
+                }
+                else -> pop()
+            }
         }
     }
 
@@ -146,7 +359,17 @@ fun ConnectionsBuddyApp(
         modifier = Modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { _ ->
-        when (val screen = currentScreen) {
+        if (isExtracting) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator()
+                    Text(extractingMessage, modifier = Modifier.padding(top = 16.dp))
+                }
+            }
+        } else when (val screen = currentScreen) {
             AppScreen.Home -> {
                 val hasPreviousGame = savedGameState?.words?.isNotEmpty() == true
                 HomeScreen(
@@ -210,47 +433,35 @@ fun ConnectionsBuddyApp(
                 val imageRef = currentImageRef
                 if (imageRef == null) {
                     LaunchedEffect(Unit) { popToHome() }
-                } else if (isExtracting) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator()
-                            Text("Extracting words...", modifier = Modifier.padding(top = 16.dp))
-                        }
-                    }
                 } else {
                     CalibrationScreen(
                         imageRef = imageRef,
                         initialData = calibrationData,
                         onLoadDimensions = { ocrEngine.getImageDimensions(it) },
+                        onAutoDetectRegion = { ocrEngine.detectGridRegion(it) },
                         onSave = { cropRegion, imageWidth, imageHeight ->
                             scope.launch {
                                 val updatedData = stateRepository.updateCalibration { current ->
                                     current.withCropRegionForSize(imageWidth, imageHeight, cropRegion)
                                 }
-
-                                isExtracting = true
-                                val croppedRef = ocrEngine.cropAndSaveImage(imageRef, updatedData) ?: imageRef
-                                croppedImageRef = croppedRef
-                                val slicedCells = ocrEngine.sliceGridCells(croppedRef)
-                                cellImagePaths = slicedCells
-                                selectedGameImagePaths = emptyList()
-                                val savedGameImagePaths = savedGameState?.words?.mapNotNull { it.imagePath }.orEmpty()
-                                ocrEngine.cleanupUnusedCellDirectories(slicedCells + savedGameImagePaths)
-
-                                val words = ocrEngine.extractWords(croppedRef)
-                                isExtracting = false
-                                backStack.add(AppScreen.ReviewOcr(words))
+                                runExtractionAndRoute(
+                                    imageRef = imageRef,
+                                    calibration = updatedData,
+                                    allowAutoSkipReview = false
+                                )
                             }
                         },
                         onCancel = {
-                            currentImageRef = null
-                            croppedImageRef = null
-                            cellImagePaths = emptyList()
-                            selectedGameImagePaths = emptyList()
-                            popToHome()
+                            if (backStack.size > 2) {
+                                pop()
+                            } else {
+                                currentImageRef = null
+                                croppedImageRef = null
+                                cellImagePathsJson = ""
+                                selectedGameImagePathsJson = ""
+                                reviewWordsJson = ""
+                                popToHome()
+                            }
                         }
                     )
                 }
@@ -264,12 +475,17 @@ fun ConnectionsBuddyApp(
                     isExtracting = isExtracting,
                     onValidateWords = { words, skip -> wordChecker.validateWords(words, skip) },
                     onBack = { pop() },
+                    onRecrop = if (!currentImageRef.isNullOrBlank()) {
+                        { openCalibrationForCurrentImage() }
+                    } else {
+                        null
+                    },
                     onEditWords = { currentWords, activeImages ->
-                        selectedGameImagePaths = activeImages
+                        selectedGameImagePathsJson = encodeNullableStringList(activeImages)
                         backStack.add(AppScreen.EditWords(currentWords))
                     },
                     onContinueToGame = { finalWords, activeImages ->
-                        selectedGameImagePaths = activeImages
+                        selectedGameImagePathsJson = encodeNullableStringList(activeImages)
                         gameSessionCounter++
                         backStack.add(
                             AppScreen.Game(
@@ -315,7 +531,17 @@ fun ConnectionsBuddyApp(
                     viewModel = gameViewModel,
                     extractedImagePaths = screen.extractedImagePaths,
                     onSearchWord = { externalActions.openWebSearch(it) },
-                    onBack = { pop() }
+                    onRecrop = if (!currentImageRef.isNullOrBlank()) {
+                        { openCalibrationForCurrentImage() }
+                    } else {
+                        null
+                    },
+                    onBack = {
+                        // Leaving the board via Back returns to Home and stops auto-resuming
+                        // straight into this board until the user opens/imports a game again.
+                        setResumeGameOnLaunch(false)
+                        popToHome()
+                    }
                 )
             }
         }

@@ -18,7 +18,8 @@ data class CalibrationData(
     val leftRatio: Float = 0.1f,
     val rightRatio: Float = 0.9f,
     val profiles: Map<String, CropRegion> = emptyMap(),
-    val lastSeenTutorialVersion: Int = 0
+    val lastSeenTutorialVersion: Int = 0,
+    val resumeGameOnLaunch: Boolean = false
 ) {
     /**
      * Returns true when the interactive tutorial should launch automatically (first run or after
@@ -26,6 +27,28 @@ data class CalibrationData(
      */
     fun shouldShowTutorial(currentVersion: Int = CURRENT_TUTORIAL_VERSION): Boolean =
         lastSeenTutorialVersion < currentVersion
+    /**
+     * Returns true when a user-confirmed crop profile already exists for the given screenshot
+     * dimensions (exact `"widthxheight"` match or within 2% aspect ratio in [profiles]).
+     */
+    fun hasSavedProfileForSize(width: Int, height: Int): Boolean {
+        if (width <= 0 || height <= 0 || profiles.isEmpty()) return false
+        if (profiles.containsKey(profileKey(width, height))) return true
+
+        val targetAspect = width.toFloat() / height.toFloat()
+        return profiles.keys.any { key ->
+            val parts = key.split("x")
+            val w = parts.getOrNull(0)?.toIntOrNull()
+            val h = parts.getOrNull(1)?.toIntOrNull()
+            if (w != null && h != null && w > 0 && h > 0) {
+                val aspect = w.toFloat() / h.toFloat()
+                abs(aspect - targetAspect) / targetAspect < ASPECT_RATIO_MATCH_TOLERANCE
+            } else {
+                false
+            }
+        }
+    }
+
     /**
      * Returns the saved [CropRegion] for the given screenshot dimensions.
      *

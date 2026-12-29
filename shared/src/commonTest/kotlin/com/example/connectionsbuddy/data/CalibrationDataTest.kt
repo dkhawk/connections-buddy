@@ -2,7 +2,9 @@ package com.example.connectionsbuddy.data
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class CalibrationDataTest {
 
@@ -64,5 +66,17 @@ class CalibrationDataTest {
 
         assertEquals(portraitRegion, reloaded.getCropRegionForSize(1080, 2424))
         assertEquals(unfoldedRegion, reloaded.getCropRegionForSize(2076, 2152))
+    }
+
+    @Test
+    fun hasSavedProfileForSize_checksProfilesAndAspectMatchOnly() {
+        val empty = CalibrationData()
+        assertFalse(empty.hasSavedProfileForSize(1080, 2424))
+        assertFalse(empty.hasSavedProfileForSize(0, 0))
+
+        val withPortrait = empty.withCropRegionForSize(1080, 2424, portraitRegion)
+        assertTrue(withPortrait.hasSavedProfileForSize(1080, 2424))
+        assertTrue(withPortrait.hasSavedProfileForSize(342, 768))
+        assertFalse(withPortrait.hasSavedProfileForSize(2076, 2152))
     }
 }

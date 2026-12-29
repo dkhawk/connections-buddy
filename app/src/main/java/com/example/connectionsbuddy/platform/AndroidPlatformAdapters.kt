@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.example.connectionsbuddy.data.CalibrationData
+import com.example.connectionsbuddy.data.CropRegion
 import com.example.connectionsbuddy.data.GameState
 import com.example.connectionsbuddy.data.calibrationDataStore
 import com.example.connectionsbuddy.data.gameStateStore
@@ -37,6 +38,9 @@ class AndroidOcrEngine(context: Context) : OcrEngine {
             ImageDimensions(w, h)
         }
     }
+
+    override suspend fun detectGridRegion(imageRef: String): CropRegion? =
+        extractor.detectGridRegion(Uri.parse(imageRef))
 
     override suspend fun cropAndSaveImage(
         imageRef: String,

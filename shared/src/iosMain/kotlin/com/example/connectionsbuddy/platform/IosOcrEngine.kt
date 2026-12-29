@@ -3,8 +3,10 @@
 package com.example.connectionsbuddy.platform
 
 import com.example.connectionsbuddy.data.CalibrationData
+import com.example.connectionsbuddy.data.CropRegion
 import com.example.connectionsbuddy.ocr.OcrTextBox
 import com.example.connectionsbuddy.ocr.assembleGridWords
+import com.example.connectionsbuddy.ocr.detectGridCropRegion
 import kotlinx.cinterop.CValue
 import kotlinx.cinterop.ObjCObjectVar
 import kotlinx.cinterop.alloc
@@ -67,6 +69,39 @@ class IosOcrEngine : OcrEngine {
             }
             val (w, h) = image.size.useContents { (width * image.scale).toInt() to (height * image.scale).toInt() }
             if (w > 0 && h > 0) ImageDimensions(w, h) else null
+        }
+
+    override suspend fun detectGridRegion(imageRef: String): CropRegion? =
+        withContext(Dispatchers.IO) {
+            val image = loadUprightImage(imageRef) ?: return@withContext null
+            val cgImage = image.CGImage ?: return@withContext null
+            val width = CGImageGetWidth(cgImage).toInt()
+            val height = CGImageGetHeight(cgImage).toInt()
+            if (width <= 0 || height <= 0) return@withContext null
+
+            val results = performTextRecognition(cgImage, VNRequestTextRecognitionLevelAccurate, cpuOnly = false)
+                ?: performTextRecognition(cgImage, VNRequestTextRecognitionLevelAccurate, cpuOnly = true)
+                ?: performTextRecognition(cgImage, VNRequestTextRecognitionLevelFast, cpuOnly = true)
+                ?: return@withContext null
+
+            val boxes = results.mapNotNull { rawObs ->
+                val observation = rawObs as? VNRecognizedTextObservation ?: return@mapNotNull null
+                val topCandidate = observation.topCandidates(1u).firstOrNull() as? VNRecognizedText
+                    ?: return@mapNotNull null
+                val text = topCandidate.string.trim()
+                if (text.isEmpty()) return@mapNotNull null
+
+                val (left, top, right, bottom) = observation.boundingBox.useContents {
+                    listOf(
+                        (origin.x * width).toInt(),
+                        ((1.0 - (origin.y + size.height)) * height).toInt(),
+                        ((origin.x + size.width) * width).toInt(),
+                        ((1.0 - origin.y) * height).toInt()
+                    )
+                }
+                OcrTextBox(text, left, top, right, bottom)
+            }
+            detectGridCropRegion(boxes, width, height)
         }
 
     override suspend fun cropAndSaveImage(

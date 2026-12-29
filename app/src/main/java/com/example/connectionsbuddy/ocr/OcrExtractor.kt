@@ -12,6 +12,7 @@ import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import kotlin.math.abs
 import com.example.connectionsbuddy.data.CalibrationData
+import com.example.connectionsbuddy.data.CropRegion
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -212,6 +213,33 @@ class OcrExtractor(private val context: Context) {
             return bitmap
         }
         return Bitmap.createBitmap(bitmap, left, top, cropW, cropH)
+    }
+
+    /**
+     * Runs ML Kit OCR on the full uncropped screenshot and estimates the 4x4 puzzle grid bounds.
+     */
+    suspend fun detectGridRegion(imageUri: Uri): CropRegion? = withContext(Dispatchers.IO) {
+        val bitmap = loadBitmap(imageUri) ?: return@withContext null
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val image = InputImage.fromBitmap(bitmap, 0)
+        try {
+            val result = recognizer.process(image).await()
+            // Use word-level elements (not merged lines), because ML Kit often merges all 4
+            // horizontally aligned Connections tiles into a single full-width line.
+            val boxes = result.textBlocks
+                .flatMap { it.lines }
+                .flatMap { it.elements }
+                .mapNotNull { element ->
+                    val box = element.boundingBox ?: return@mapNotNull null
+                    OcrTextBox(element.text, box.left, box.top, box.right, box.bottom)
+                }
+            val detected = detectGridCropRegion(boxes, bitmap.width, bitmap.height)
+            Log.d("OcrExtractor", "Auto-detect grid: ${boxes.size} elements on ${bitmap.width}x${bitmap.height} -> $detected")
+            detected
+        } catch (e: Exception) {
+            Log.e("OcrExtractor", "Failed to auto-detect grid region", e)
+            null
+        }
     }
 
     suspend fun extractWords(imageUri: Uri): List<String> = withContext(Dispatchers.IO) {
