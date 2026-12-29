@@ -89,4 +89,14 @@ interface StateRepository {
  */
 interface ExternalActions {
     fun openWebSearch(query: String)
+
+    /**
+     * Opens the NYT Games app if installed, or falls back to NYT Connections in the browser.
+     */
+    fun openConnectionsGame() = Unit
+
+    companion object {
+        const val NYT_GAMES_ANDROID_PACKAGE = "com.nytimes.crossword"
+        const val NYT_CONNECTIONS_URL = "https://www.nytimes.com/games/connections"
+    }
 }

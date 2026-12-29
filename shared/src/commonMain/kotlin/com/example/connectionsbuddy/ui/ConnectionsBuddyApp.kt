@@ -424,6 +424,7 @@ fun ConnectionsBuddyApp(
                     appVersion = appVersion,
                     buildDate = buildDate,
                     onOpenImage = onPickImage,
+                    onOpenConnectionsGame = { externalActions.openConnectionsGame() },
                     onResumeGame = {
                         gameSessionCounter++
                         backStack.add(

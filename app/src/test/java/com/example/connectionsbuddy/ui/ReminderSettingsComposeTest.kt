@@ -379,4 +379,35 @@ class ReminderSettingsComposeTest {
         composeRule.waitForIdle()
         assertTrue(repo.calibrationFlow.value.reminderSettings.unfinishedReminderEnabled)
     }
+
+    @Test
+    fun shareAScreenshotRowLaunchesConnectionsGame() {
+        var openedConnections = 0
+        val externalActions = object : ExternalActions {
+            override fun openWebSearch(query: String) = Unit
+            override fun openConnectionsGame() {
+                openedConnections++
+            }
+        }
+
+        composeRule.setContent {
+            ConnectionsBuddyTheme {
+                ConnectionsBuddyApp(
+                    stateRepository = FakeStateRepo(),
+                    ocrEngine = noOpOcr,
+                    wordChecker = noOpWordChecker,
+                    externalActions = externalActions,
+                    reminderScheduler = FakeScheduler(),
+                    appVersion = "1.2.0",
+                    buildDate = "Dec 29, 2026",
+                    incomingImageRef = null,
+                    onPickImage = {}
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Share a screenshot").performClick()
+        assertEquals(1, openedConnections)
+    }
 }

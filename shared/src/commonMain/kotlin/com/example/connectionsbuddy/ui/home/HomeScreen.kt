@@ -2,6 +2,7 @@ package com.example.connectionsbuddy.ui.home
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -9,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
@@ -49,6 +51,7 @@ fun HomeScreen(
     buildDate: String,
     onOpenImage: () -> Unit,
     onResumeGame: () -> Unit,
+    onOpenConnectionsGame: () -> Unit = {},
     showTutorial: Boolean = false,
     onStartTutorial: () -> Unit = {},
     onStartDemoPuzzle: () -> Unit = {},
@@ -213,13 +216,16 @@ fun HomeScreen(
                             ImportHintRow(
                                 icon = Icons.Outlined.Share,
                                 title = "Share a screenshot",
-                                subtitle = "Take a screenshot of the puzzle and share it directly to Connections Buddy."
+                                subtitle = "Tap to open NYT Games (or Connections in browser), then share a screenshot here.",
+                                onClick = onOpenConnectionsGame,
+                                showExternalIcon = true
                             )
                             HorizontalDivider(color = CardBorder)
                             ImportHintRow(
                                 icon = Icons.Outlined.PhotoLibrary,
                                 title = "Open an image",
-                                subtitle = "Choose an existing puzzle screenshot from your photos."
+                                subtitle = "Choose an existing puzzle screenshot from your photos.",
+                                onClick = onOpenImage
                             )
                         }
                     }
@@ -422,12 +428,18 @@ private fun ReverseRainbowBadge() {
 private fun ImportHintRow(
     icon: ImageVector,
     title: String,
-    subtitle: String
+    subtitle: String,
+    onClick: (() -> Unit)? = null,
+    showExternalIcon: Boolean = false
 ) {
     Row(
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 4.dp)
     ) {
         Box(
             modifier = Modifier
@@ -458,6 +470,14 @@ private fun ImportHintRow(
                     color = MutedText,
                     lineHeight = 18.sp
                 )
+            )
+        }
+        if (showExternalIcon) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                contentDescription = "Open NYT Connections",
+                tint = AccentBlue,
+                modifier = Modifier.size(18.dp)
             )
         }
     }
