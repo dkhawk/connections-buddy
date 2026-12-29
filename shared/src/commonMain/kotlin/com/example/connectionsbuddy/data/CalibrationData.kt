@@ -12,6 +12,28 @@ data class CropRegion(
 )
 
 @Serializable
+data class ReminderSettings(
+    val playReminderEnabled: Boolean = false,
+    val playReminderHour: Int = 18,
+    val playReminderMinute: Int = 0,
+    val unfinishedReminderEnabled: Boolean = false,
+    val unfinishedReminderHour: Int = 20,
+    val unfinishedReminderMinute: Int = 0
+)
+
+fun formatReminderTime(hour: Int, minute: Int): String {
+    val safeHour = hour.coerceIn(0, 23)
+    val safeMinute = minute.coerceIn(0, 59)
+    val period = if (safeHour >= 12) "PM" else "AM"
+    val hour12 = when {
+        safeHour == 0 -> 12
+        safeHour > 12 -> safeHour - 12
+        else -> safeHour
+    }
+    return "$hour12:${safeMinute.toString().padStart(2, '0')} $period"
+}
+
+@Serializable
 data class CalibrationData(
     val topRatio: Float = 0.2f,
     val bottomRatio: Float = 0.8f,
@@ -19,7 +41,10 @@ data class CalibrationData(
     val rightRatio: Float = 0.9f,
     val profiles: Map<String, CropRegion> = emptyMap(),
     val lastSeenTutorialVersion: Int = 0,
-    val resumeGameOnLaunch: Boolean = false
+    val resumeGameOnLaunch: Boolean = false,
+    val reminderSettings: ReminderSettings = ReminderSettings(),
+    val lastImportedEpochDay: Long? = null,
+    val lastCompletedEpochDay: Long? = null
 ) {
     /**
      * Returns true when the interactive tutorial should launch automatically (first run or after

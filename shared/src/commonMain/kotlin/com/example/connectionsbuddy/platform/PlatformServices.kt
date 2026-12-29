@@ -3,7 +3,40 @@ package com.example.connectionsbuddy.platform
 import com.example.connectionsbuddy.data.CalibrationData
 import com.example.connectionsbuddy.data.CropRegion
 import com.example.connectionsbuddy.data.GameState
+import com.example.connectionsbuddy.data.ReminderSettings
 import kotlinx.coroutines.flow.Flow
+
+enum class DailyPlayStatus {
+    NOT_PLAYED_TODAY,
+    IN_PROGRESS,
+    COMPLETED_TODAY
+}
+
+fun computeDailyPlayStatus(
+    calibration: CalibrationData,
+    gameState: GameState,
+    todayEpochDay: Long
+): DailyPlayStatus = when {
+    calibration.lastCompletedEpochDay == todayEpochDay -> DailyPlayStatus.COMPLETED_TODAY
+    gameState.isInProgress() -> DailyPlayStatus.IN_PROGRESS
+    gameState.isCompleted() && calibration.lastImportedEpochDay == todayEpochDay -> DailyPlayStatus.COMPLETED_TODAY
+    calibration.lastImportedEpochDay == todayEpochDay -> DailyPlayStatus.IN_PROGRESS
+    else -> DailyPlayStatus.NOT_PLAYED_TODAY
+}
+
+/**
+ * Platform-specific local notification scheduler for daily "haven't played" and
+ * "unfinished puzzle" streak reminders.
+ */
+interface ReminderScheduler {
+    fun currentEpochDay(): Long = 0L
+    fun syncReminders(settings: ReminderSettings, status: DailyPlayStatus) = Unit
+    fun requestNotificationPermissionIfNeeded(onResult: (Boolean) -> Unit) {
+        onResult(true)
+    }
+}
+
+object NoOpReminderScheduler : ReminderScheduler
 
 data class ImageDimensions(
     val width: Int,

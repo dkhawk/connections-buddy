@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,6 +25,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.connectionsbuddy.data.ReminderSettings
+import com.example.connectionsbuddy.platform.DailyPlayStatus
 import com.example.connectionsbuddy.ui.theme.ConnectionsBuddyTheme
 import com.example.connectionsbuddy.ui.tutorial.TutorialStepSpec
 import com.example.connectionsbuddy.ui.tutorial.SpotlightOverlay
@@ -49,10 +52,16 @@ fun HomeScreen(
     showTutorial: Boolean = false,
     onStartTutorial: () -> Unit = {},
     onStartDemoPuzzle: () -> Unit = {},
-    onDismissTutorial: () -> Unit = {}
+    onDismissTutorial: () -> Unit = {},
+    reminderSettings: ReminderSettings = ReminderSettings(),
+    dailyPlayStatus: DailyPlayStatus = DailyPlayStatus.NOT_PLAYED_TODAY,
+    notificationPermissionDenied: Boolean = false,
+    onRequestNotificationPermission: ((Boolean) -> Unit) -> Unit = { it(true) },
+    onUpdateReminderSettings: (ReminderSettings) -> Unit = {}
 ) {
     val tutorialRegistry = rememberTutorialTargetRegistry()
     var tutorialStepIndex by remember(showTutorial) { mutableStateOf(0) }
+    var showSettingsDialog by remember { mutableStateOf(false) }
 
     val tutorialSteps = remember(hasPreviousGame, appVersion, buildDate) {
         buildList {
@@ -106,6 +115,13 @@ fun HomeScreen(
                 TopAppBar(
                     title = {},
                     actions = {
+                        IconButton(onClick = { showSettingsDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = "Reminder settings",
+                                tint = Navy
+                            )
+                        }
                         IconButton(
                             onClick = onStartTutorial,
                             modifier = Modifier.tutorialTarget(tutorialRegistry, TutorialTargetIds.HOME_HELP_ICON)
@@ -283,6 +299,55 @@ fun HomeScreen(
                     )
                 }
             }
+        }
+
+        if (showSettingsDialog) {
+            ReminderSettingsDialog(
+                settings = reminderSettings,
+                dailyStatus = dailyPlayStatus,
+                appVersion = appVersion,
+                buildDate = buildDate,
+                permissionDenied = notificationPermissionDenied,
+                onTogglePlayReminder = { enabled ->
+                    if (enabled) {
+                        onRequestNotificationPermission { granted ->
+                            if (granted) {
+                                onUpdateReminderSettings(reminderSettings.copy(playReminderEnabled = true))
+                            }
+                        }
+                    } else {
+                        onUpdateReminderSettings(reminderSettings.copy(playReminderEnabled = false))
+                    }
+                },
+                onChangePlayTime = { hour, minute ->
+                    onUpdateReminderSettings(
+                        reminderSettings.copy(
+                            playReminderHour = hour,
+                            playReminderMinute = minute
+                        )
+                    )
+                },
+                onToggleUnfinishedReminder = { enabled ->
+                    if (enabled) {
+                        onRequestNotificationPermission { granted ->
+                            if (granted) {
+                                onUpdateReminderSettings(reminderSettings.copy(unfinishedReminderEnabled = true))
+                            }
+                        }
+                    } else {
+                        onUpdateReminderSettings(reminderSettings.copy(unfinishedReminderEnabled = false))
+                    }
+                },
+                onChangeUnfinishedTime = { hour, minute ->
+                    onUpdateReminderSettings(
+                        reminderSettings.copy(
+                            unfinishedReminderHour = hour,
+                            unfinishedReminderMinute = minute
+                        )
+                    )
+                },
+                onDismiss = { showSettingsDialog = false }
+            )
         }
 
         if (showTutorial) {
