@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.3.0](https://github.com/dkhawk/connections-buddy/compare/v1.2.0...v1.3.0) (2026-12-29)
+
+
+### Features
+
+* add configurable streak reminders and completion detection ([077d2ba](https://github.com/dkhawk/connections-buddy/commit/077d2ba07693c09538ff2d6dd48d7f67f0c96802))
+* add configurable streak reminders and completion detection ([52911ef](https://github.com/dkhawk/connections-buddy/commit/52911ef4f14b2df136f54165c05008e7f5adae7b))
+* add iOS Share Extension, App Group, app icon, and OCR tests ([0495072](https://github.com/dkhawk/connections-buddy/commit/04950723358768aefaff27fa16a8625141b827b4))
+* add iOS target with Vision OCR, Share Extension, and app icon ([2140ed4](https://github.com/dkhawk/connections-buddy/commit/2140ed4b2cb2a5de7137a0f739e1744638811549))
+* add iOS target with Vision OCR, UITextChecker, and SwiftUI shell ([7a132a0](https://github.com/dkhawk/connections-buddy/commit/7a132a0842bbb487f3896d94c8bb4956c63f18a9))
+* add OCR-based 4x4 grid auto-boxing for calibration ([497556b](https://github.com/dkhawk/connections-buddy/commit/497556b849ea801eb3ed609bffb3e2bde1914a32))
+* auto-resume active solve on cold launch ([11cea01](https://github.com/dkhawk/connections-buddy/commit/11cea015e40a012003e8b96f81d9e0dab332f7d2))
+* expose reminder settings button on GameScreen top bar ([41d6528](https://github.com/dkhawk/connections-buddy/commit/41d652830eb8f2508d0b9d3f22899b95e7e45551))
+* open NYT Games app or Connections web page from import card ([73024a0](https://github.com/dkhawk/connections-buddy/commit/73024a0b8a3725eebdf48363679506f40ce5a072))
+
+
+### Bug Fixes
+
+* preserve active screen on resume and auto-skip calibration when profile is known ([125c142](https://github.com/dkhawk/connections-buddy/commit/125c14211dad09819d3596e4acc8ed989994eb57))
+* preserve active screen on resume and auto-skip calibration when profile is known ([f779728](https://github.com/dkhawk/connections-buddy/commit/f77972825d2308b28020ccadbcd95310f96b6868))
+* run async image import in composition scope so clearing trigger does not cancel it ([ff32fe9](https://github.com/dkhawk/connections-buddy/commit/ff32fe93809ed0fe9e45b09d787319db11ab9bf7))
+* use word-level ML Kit elements for auto-boxing and show fallback hint ([c969f9a](https://github.com/dkhawk/connections-buddy/commit/c969f9a708c4ece902717d8f7e4831d2afcf6365))
+
 ## [1.2.0](https://github.com/dkhawk/connections-buddy/compare/v1.1.0...v1.2.0) (2026-12-27)
 
 
