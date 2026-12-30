@@ -3,78 +3,82 @@
 ## Already Configured in Repo
 - `applicationId`: `com.sphericalchickens.connectionsbuddy`
 - `minSdk`: 28, `targetSdk`: 36
-- `versionName`: `"1.0.0"` (managed by Release Please via `x-release-please-version`)
-- `versionCode`: automatically derived from semver (`major * 10000 + minor * 100 + patch`, e.g. `1.0.0` → `10000`, `1.0.1` → `10001`, `1.1.0` → `10100`; override locally with `-PversionCode=<int>` if needed)
+- `versionName`: `"1.3.0"` (managed automatically by Release Please via `x-release-please-version`)
+- `versionCode`: automatically derived from semver (`major * 10000 + minor * 100 + patch`, e.g. `1.3.0` → `10300`; override locally with `-PversionCode=<int>` if needed)
 - Release R8 minification & resource shrinking enabled (`isMinifyEnabled = true`, `isShrinkResources = true`)
-- Unused dependencies removed (CameraX, Location, Room, Retrofit, OkHttp, Accompanist, DataStore Preferences, Gemini SDK)
 - 100% on-device OCR via Google ML Kit (no API keys or developer backend; `INTERNET`/`ACCESS_NETWORK_STATE` remain merged transitively by libraries)
-- `keystore.properties` release signing wired (with `keystore.properties`, `*.jks`, and `*.keystore` gitignored)
+- Upload keystore generated & backed up locally; all 4 signing secrets already configured in GitHub Actions:
+  - `UPLOAD_KEYSTORE_BASE64`
+  - `UPLOAD_STORE_PASSWORD`
+  - `UPLOAD_KEY_ALIAS`
+  - `UPLOAD_KEY_PASSWORD`
 - Release Please config (`release-please-config.json`, `.release-please-manifest.json`)
 - GitHub Actions workflows:
-  - `.github/workflows/ci.yml`: runs unit tests and debug build on PRs
-  - `.github/workflows/release-please.yml`: opens/updates Release PRs, tags releases, builds the release `.aab`, attaches it to the GitHub Release, and uploads to Google Play when secrets are configured
+  - `.github/workflows/ci.yml`: runs unit tests and debug + release builds on PRs
+  - `.github/workflows/release-please.yml`: opens/updates Release PRs, tags releases, builds signed `.aab` + `.apk`, attaches both to GitHub Releases, and uploads to Google Play once `PLAY_SERVICE_ACCOUNT_JSON` is added
+- Store assets & policy ready in repo:
+  - `play-store/icon-512.png` — `512 × 512` RGB PNG (no alpha)
+  - `play-store/feature-graphic.png` — `1024 × 500` RGB PNG (no alpha)
+  - `play-store/screenshots/01-game-unsolved.png` through `05-home-screen.png` (captured on Pixel 10 Pro Fold outer display using Connections #1)
+  - `PRIVACY.md` and `docs/privacy.html` (ready to publish via GitHub Pages or raw/blob URL)
 
-## Steps Remaining Before First Release
+## Remaining Steps in Play Console & GitHub
 
-### 1. Enable GitHub Actions PR Permissions
-In GitHub → **Settings → Actions → General → Workflow permissions**:
-- Select **Read and write permissions**
-- Check **Allow GitHub Actions to create and approve pull requests**
+### 1. Create the App & Upload the First `.aab` Manually
+1. In [Google Play Console](https://play.google.com/console), create the app with package name `com.sphericalchickens.connectionsbuddy`.
+2. Download `connections-buddy-1.3.0.aab` from the [v1.3.0 GitHub Release](https://github.com/dkhawk/connections-buddy/releases/tag/v1.3.0).
+3. Go to **Testing → Internal testing → Create new release**, upload `connections-buddy-1.3.0.aab`, and keep **Play App Signing** enabled. *(Google Play's API requires this first manual upload before CI uploads work.)*
 
-### 2. Create an Upload Keystore (once)
-Store it outside the repository and back it up securely:
-```bash
-keytool -genkeypair -v \
-  -keystore ~/keystores/connections-buddy-upload.jks \
-  -alias upload \
-  -keyalg RSA -keysize 2048 -validity 10000
-```
-For local builds, copy `keystore.properties.template` to `keystore.properties` and fill in your values.
+### 2. Set Up the Tester Group
+- **Internal testing** *(instant, up to 100 testers, no review wait)*:
+  - Add an email list of testers and share the opt-in link.
+- **Closed testing / Beta** *(recommended for wider beta & required for Production access on newer personal accounts)*:
+  - Go to **Testing → Closed testing → Create track** (e.g., `alpha`).
+  - Attach a **Google Group** (recommended so you can manage testers without editing Play Console) or an email list.
+  - Promote the Internal testing release to Closed testing (or set repo variable `PLAY_TRACK=alpha`).
+  - Share the **Join on Android / Join on the web** opt-in link.
+  - *Note*: Personal accounts created after Nov 2023 require **12 opted-in testers for 14 continuous days** on Closed Testing before applying for Production access.
 
-### 3. Add GitHub Repository Secrets (for CI Signing & Play Upload)
-In GitHub → **Settings → Secrets and variables → Actions**:
+### 3. Automate Future CI Uploads (Optional, One-Time)
+1. Create a Google Cloud service account and download its JSON key.
+2. In Play Console → **Users and permissions**, invite the service account email with **Release to testing tracks** permission for `Connections Buddy`.
+3. In GitHub → **Settings → Secrets and variables → Actions**, add:
+   - Secret **`PLAY_SERVICE_ACCOUNT_JSON`**: full JSON key contents
+   - Optional variable **`PLAY_TRACK`**: defaults to `internal`; set to `alpha` once Closed Testing is live
 
-| Secret | Value |
-| --- | --- |
-| `UPLOAD_KEYSTORE_BASE64` | Base64-encoded upload keystore (`base64 -i ~/keystores/connections-buddy-upload.jks \| tr -d '\n'`) |
-| `UPLOAD_STORE_PASSWORD` | Keystore password |
-| `UPLOAD_KEY_ALIAS` | Key alias (e.g., `upload`) |
-| `UPLOAD_KEY_PASSWORD` | Key password |
-| `PLAY_SERVICE_ACCOUNT_JSON` | Google Cloud service account JSON key linked to Play Console with release permissions |
-
-Optional repository **variable** (not secret):
-- `PLAY_TRACK`: Defaults to `internal` (instant testing). Set to `alpha` (or your custom closed testing track name) once your Closed Testing beta track is set up.
-
-*(Until these secrets are added, Release Please still tags releases, updates `CHANGELOG.md`, and attaches the unsigned `.aab` to the GitHub Release.)*
-
-### 4. Set Up the Play Store Beta Group
-1. **Create the app in Play Console** with package name `com.sphericalchickens.connectionsbuddy` and upload your first signed `.aab` manually to **Testing → Internal testing** (Google Play's API only works after the first upload).
-2. **Internal testing** *(fast, up to 100 testers, no review wait)*:
-   - Add an email list of testers and share the opt-in link.
-3. **Closed testing (Beta group)** *(recommended for wider beta & required for new personal accounts)*:
-   - Go to **Testing → Closed testing → Create track** (e.g., `Beta` or `alpha`).
-   - Under **Testers**, attach either a **Google Group** (recommended — e.g. `connections-buddy-beta@googlegroups.com` so you can add/remove members without editing Play Console) or an **email list**.
-   - Promote an Internal testing release to Closed testing (or set `PLAY_TRACK=alpha` in GitHub variables).
-   - Share the **Join on Android / Join on the web** opt-in link with your beta testers.
-   - *Note*: For personal Google Play developer accounts created after Nov 2023, Google requires at least **12 opted-in testers for 14 continuous days** on Closed Testing before you can apply for Production access.
-
-### 5. Play Console Assets & Store Listing
-- **Hi-res app icon**: `512 × 512` PNG (32-bit, no alpha)
-- **Feature graphic**: `1024 × 500` PNG/JPEG
-- **Screenshots**: At least 2 phone screenshots (plus foldable/tablet screenshots recommended)
-- **Monochrome themed icon** *(optional polish)*: Replace the full-color PNG in `<monochrome>` of `res/mipmap-anydpi/ic_launcher.xml` with a single-color vector silhouette so Android themed icons look crisp.
-- **Unofficial disclaimer**: Include a brief note such as *"Unofficial companion app for organizing Connections puzzles. Not affiliated with or endorsed by The New York Times."*
+### 4. Store Listing, Permissions & Compliance Declarations
+- **Hi-res icon**: Upload `play-store/icon-512.png` (`512 × 512`, no alpha).
+- **Feature graphic**: Upload `play-store/feature-graphic.png` (`1024 × 500`, no alpha).
+- **Phone screenshots**: Upload `play-store/screenshots/*.png`. *(Optionally add unfolded/tablet screenshots later.)*
+- **Suggested short description** (≤80 chars):
+  > Organize Connections puzzle screenshots into color-coded rows before you guess.
+- **Suggested full description** (includes unofficial disclaimer):
+  > Connections Buddy helps you organize word-grouping puzzles before you submit a guess. Share a screenshot from the puzzle app or pick an image from your photos — Connections Buddy extracts the 16 words on-device, lets you review any uncertain OCR reads, and gives you a color-coded drag-and-drop board to test groups freely.
+  >
+  > Features:
+  > • Smart screenshot import with automatic 4×4 grid detection and saved crop profiles per screen size (great for foldables)
+  > • On-device OCR with spell-check review and image-tile fallback for non-word puzzles
+  > • Color-coded rows, drag-and-drop row reordering, and long-press web lookup
+  > • Optional daily play and unfinished-puzzle streak reminders (off by default)
+  > • Quick shortcut to open NYT Games or Connections in the browser
+  > • 100% private: no account, no ads, no analytics, and no developer servers
+  >
+  > Unofficial companion app for organizing Connections puzzles. Not affiliated with or endorsed by The New York Times.
 - **Privacy Policy URL**:
-  - OCR runs strictly on-device via Google ML Kit; screenshots and puzzle words are never uploaded by the app.
-  - Long-pressing a word opens the device's web search app with that word.
-  - No analytics, ads, tracking, accounts, or developer servers are used.
-- **Data Safety Form**: No data collected or shared by the app.
+  - Enable GitHub Pages (Settings → Pages → Deploy from branch `main`, folder `/docs`) for `https://dkhawk.github.io/connections-buddy/privacy.html`, or paste `https://github.com/dkhawk/connections-buddy/blob/main/PRIVACY.md`.
+- **Data Safety Form**:
+  - **No data collected or shared** by the app (on-device ML Kit OCR, local storage only).
+- **App Permissions (for Play Console declarations if asked)**:
+  - `POST_NOTIFICATIONS` — optional opt-in local reminders for daily play / unfinished puzzles (requested only when the user toggles a reminder on; off by default).
+  - `RECEIVE_BOOT_COMPLETED` — restores enabled local reminder alarms after a reboot.
+  - `<queries>` package `com.nytimes.crossword` — used solely to launch the NYT Games app if installed when tapping "Share a screenshot".
 - **Content Rating**: Complete the IARC questionnaire (no user-generated content, ads, or violence — typically rated Everyone).
+- **Monochrome themed icon** *(optional polish)*: Replace the full-color PNG in `<monochrome>` of `res/mipmap-anydpi/ic_launcher.xml` with a single-color vector silhouette so Android themed icons look crisp.
 
-### 6. How Releases Work Going Forward
+## How Releases Work Going Forward
 Use [Conventional Commits](https://www.conventionalcommits.org/) on PRs / pushes to `main`:
-- `fix: ...` → patch bump (`1.0.0` → `1.0.1`, `versionCode` `10000` → `10001`)
-- `feat: ...` → minor bump (`1.0.0` → `1.1.0`, `versionCode` `10000` → `10100`)
-- `feat!: ...` → major bump (`1.0.0` → `2.0.0`, `versionCode` `10000` → `20000`)
+- `fix: ...` → patch bump (`1.3.0` → `1.3.1`, `versionCode` `10300` → `10301`)
+- `feat: ...` → minor bump (`1.3.0` → `1.4.0`, `versionCode` `10300` → `10400`)
+- `feat!: ...` → major bump (`1.3.0` → `2.0.0`, `versionCode` `10300` → `20000`)
 
-Release Please automatically opens/updates a Release PR. Merging it tags the release, updates `CHANGELOG.md`, builds the signed `.aab`, attaches it to the GitHub Release, and uploads it to your configured Play Console beta track.
+Release Please automatically opens/updates a Release PR. Merging it tags the release, updates `CHANGELOG.md`, builds the signed `.aab` + `.apk`, attaches them to the GitHub Release, and uploads the `.aab` to your configured Play Console track once `PLAY_SERVICE_ACCOUNT_JSON` is added.
